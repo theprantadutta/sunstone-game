@@ -73,6 +73,10 @@ var _hip_l: Node3D
 var _hip_r: Node3D
 var _knee_l: Node3D
 var _knee_r: Node3D
+var _ankles: Array[Node3D] = []
+var _scarf: Node3D
+var _wind := 0.0
+var _flight := 0.0
 var _sh_l: Node3D
 var _sh_r: Node3D
 var _el_l: Node3D
@@ -91,12 +95,18 @@ func _ready() -> void:
 		_part(hip, _key("thigh", [_col("trousers", TROUSERS)]), func(m: Mesher):
 			m.capsule(Models.at(Vector3(0, -0.3, 0)), 0.066, 0.078, 0.32, _col("trousers", TROUSERS)))
 		var knee := _joint(hip, Vector3(0, -0.27, 0))
-		_part(knee, _key("shin", [_col("trousers", TROUSERS), _col("shoe", SHOE)]), func(m: Mesher):
-			m.capsule(Models.at(Vector3(0, -0.25, 0)), 0.056, 0.064, 0.27, _col("trousers", TROUSERS))
-			# A big rounded shoe with a pale sole.
+		_part(knee, _key("shin", [_col("trousers", TROUSERS)]), func(m: Mesher):
+			var pants := _col("trousers", TROUSERS)
+			m.capsule(Models.at(Vector3(0, -0.25, 0)), 0.056, 0.069, 0.27, pants)
+			m.prism(Models.at(Vector3(0, -0.212, 0)), 0.072, 0.072, 0.052, 10, pants.darkened(0.16), false, Color.TRANSPARENT, false))
+		var ankle := _joint(knee, Vector3(0, -0.27, 0))
+		_ankles.append(ankle)
+		_part(ankle, _key("boot", [_col("shoe", SHOE)]), func(m: Mesher):
 			var shoe := _col("shoe", SHOE)
-			m.ellipsoid(Models.at(Vector3(0, -0.27, -0.04)), Vector3(0.088, 0.072, 0.14), shoe, 6, 10)
-			m.ellipsoid(Models.at(Vector3(0, -0.315, -0.04)), Vector3(0.092, 0.024, 0.145), Color("#EFE3C8"), 4, 10, false))
+			m.ellipsoid(Models.at(Vector3(0, 0.01, -0.045)), Vector3(0.094, 0.081, 0.15), shoe, 6, 12)
+			m.ellipsoid(Models.at(Vector3(0, -0.044, -0.046)), Vector3(0.096, 0.025, 0.153), Color("#FFEDC3"), 4, 12, false)
+			for k in 2:
+				m.box(Models.at(Vector3(0, 0.084 - k * 0.008, -0.07 - k * 0.036), Basis(Vector3.RIGHT, -0.2)), Vector3(0.09, 0.012, 0.015), Models.OCHRE, false, false))
 		hips.append(hip)
 		knees.append(knee)
 	_hip_l = hips[0]; _hip_r = hips[1]
@@ -108,22 +118,42 @@ func _ready() -> void:
 		var shirt := _col("shirt", SHIRT)
 		var w := build
 		m.ellipsoid(Models.at(Vector3(0, 0.0, 0)), Vector3(0.15 * w, 0.1, 0.12), _col("trousers", TROUSERS), 6, 12)
-		m.capsule(Models.at(Vector3(0, -0.02, 0), Basis().scaled(Vector3(1.25 * w, 1.0, 0.92))), 0.14, 0.135, 0.46, shirt, 12)
+		# A tucked waist, rounded chest and shoulders following the arm sockets.
+		var rings := []
+		for section in [Vector3(0.11, -0.01, 0.09), Vector3(0.15, 0.05, 0.119),
+				Vector3(0.169, 0.17, 0.139), Vector3(0.188, 0.32, 0.143),
+				Vector3(0.171, 0.38, 0.13), Vector3(0.105, 0.432, 0.081)]:
+			var ring := []
+			for i in 14:
+				var a := TAU * i / 14.0
+				ring.append(Vector3(cos(a) * section.x * w, section.y, sin(a) * section.z))
+			rings.append(ring)
+		m.smooth_grid(rings, shirt, Vector3(0, 0.22, 0))
 		m.ellipsoid(Models.at(Vector3(0, 0.03, 0)), Vector3(0.175 * w, 0.03, 0.135), STRAP, 3, 14) # belt
-		m.ellipsoid(Models.at(Vector3(0.04, 0.03, -0.132)), Vector3(0.03, 0.024, 0.01), Models.GOLD, 3, 8, false) # buckle
+		m.ellipsoid(Models.at(Vector3(0, 0.035, -0.132)), Vector3(0.044, 0.034, 0.012), Models.GOLD, 3, 8, false) # buckle
 		# A big rounded pack with a bedroll on top.
 		var pack := _col("pack", PACK)
 		m.ellipsoid(Models.at(Vector3(0, 0.24, 0.15)), Vector3(0.135, 0.15, 0.075), pack, 6, 10)
 		m.ellipsoid(Models.at(Vector3(0, 0.34, 0.165)), Vector3(0.13, 0.04, 0.07), pack.darkened(0.25), 4, 10)
 		m.capsule(Models.at(Vector3(-0.17, 0.42, 0.15), Basis(Vector3.FORWARD, PI / 2.0)), 0.045, 0.045, 0.34, Color("#5E8A44"), 8)
 		for x in [-0.08, 0.08]:
-			m.box(Models.at(Vector3(x, 0.26, -0.135), Basis(Vector3.RIGHT, 0.12)), Vector3(0.035, 0.3, 0.02), STRAP, false, false)
+			m.box(Models.at(Vector3(x, 0.238, -0.128), Basis(Vector3.RIGHT, -0.026)), Vector3(0.041, 0.325, 0.018), STRAP, false, false)
 			m.box(Models.at(Vector3(x, 0.255, -0.153)), Vector3(0.049, 0.024, 0.015), Models.GOLD, false, false)
-		m.ellipsoid(Models.at(Vector3(0, 0.30, 0.224)), Vector3(0.033, 0.033, 0.012), Models.GOLD, 4, 8, false)
+		# A sun clasp on the pack reads from the chase camera.
+		m.ellipsoid(Models.at(Vector3(0, 0.265, 0.224)), Vector3(0.069, 0.069, 0.014), Models.GOLD, 4, 12, false)
+		Models.kin_decal(m, Vector3(0, 0.265, 0.228), 0.05, Vector3.RIGHT, Vector3.UP, STRAP)
 		# The scarf, a fat roll round the neck with a tail flying behind.
 		var sc := _col("scarf", SCARF)
-		m.ellipsoid(Models.at(Vector3(0, 0.423, 0)), Vector3(0.154, 0.056, 0.148), sc, 4, 12)
-		m.capsule(Models.at(Vector3(0.05, 0.42, 0.06), Basis(Vector3.RIGHT, 1.9)), 0.03, 0.02, 0.2, sc, 6))
+		m.ellipsoid(Models.at(Vector3(0, 0.423, 0)), Vector3(0.167, 0.061, 0.153), sc, 5, 14)
+		m.ellipsoid(Models.at(Vector3(-0.137, 0.412, 0.105)), Vector3(0.065, 0.055, 0.065), sc, 4, 9))
+	_scarf = _joint(_torso, Vector3(-0.14, 0.41, 0.12))
+	_part(_scarf, _key("scarf", [_col("scarf", SCARF)]), func(m: Mesher):
+		var sc := _col("scarf", SCARF)
+		for i in 2:
+			var xf := Models.at(Vector3.ZERO, Basis(Vector3.UP, -0.56 + 0.38 * i) * Basis(Vector3.RIGHT, 0.16 * i))
+			var length := 0.46 - i * 0.11
+			m.ellipsoid(Models.sub(xf, Vector3(0, 0, length * 0.49)), Vector3(0.056, 0.021, length * 0.55), sc, 4, 10)
+			m.box(Models.sub(xf, Vector3(0, 0, length * 0.78)), Vector3(0.092, 0.04, 0.025), Models.GOLD, false, false))
 
 	# --- head ---
 	_head = _joint(_torso, Vector3(0, 0.43, 0))
@@ -133,7 +163,7 @@ func _ready() -> void:
 	_head.add_child(_lids)
 	_part(_lids, _key("lids", [skin]), func(m: Mesher):
 		for side in [-1.0, 1.0]:
-			m.ellipsoid(_on_face(0.53, side * 0.36, 0.012), Vector3(0.047, 0.056, 0.014), skin.darkened(0.06), 4, 10, false)
+			m.ellipsoid(_on_face(0.53, side * 0.36, 0.012), Vector3(0.056, 0.066, 0.019), skin.darkened(0.06), 4, 10, false)
 			m.box(_on_face(0.53, side * 0.36, 0.027), Vector3(0.07, 0.006, 0.01), DARK, false, false))
 	_lids.visible = false
 
@@ -302,11 +332,17 @@ func _build_hat(m: Mesher) -> void:
 	var tilt := Basis(Vector3.RIGHT, -0.12)
 	match _l("hat"):
 		"fedora":
-			var hx := Models.at(top, tilt)
-			m.ellipsoid(hx, Vector3(0.31, 0.022, 0.29), hat, 3, 20)
-			m.ellipsoid(hx.translated_local(Vector3(0, 0.075, 0)), Vector3(0.16, 0.1, 0.145), hat, 6, 16)
+			var hx := Models.at(top + Vector3(0, 0.018, 0), tilt)
+			m.ellipsoid(hx, Vector3(0.31, 0.024, 0.29), hat, 4, 24)
+			m.ellipsoid(hx.translated_local(Vector3(0, 0.075, 0)), Vector3(0.181, 0.115, 0.165), hat, 7, 18)
 			m.ellipsoid(hx.translated_local(Vector3(0, 0.155, 0)), Vector3(0.045, 0.02, 0.09), hat.darkened(0.2), 3, 10, false) # the crease
-			m.ellipsoid(hx.translated_local(Vector3(0, 0.03, 0)), Vector3(0.185, 0.036, 0.17), _col("band", HAT_BAND), 3, 16)
+			m.ellipsoid(hx.translated_local(Vector3(0, 0.03, 0)), Vector3(0.198, 0.045, 0.184), _col("band", HAT_BAND), 4, 18)
+			# A jade plume held behind a sun pin, visible from both sides.
+			var pin := hx.translated_local(Vector3(-0.16, 0.056, -0.075))
+			var plume := pin * Transform3D(Basis(Vector3.BACK, 0.55) * Basis(Vector3.RIGHT, 0.36), Vector3.ZERO)
+			m.ellipsoid(plume.translated_local(Vector3(0, 0.096, 0)), Vector3(0.043, 0.124, 0.018), Color("#28D8BD"), 5, 10)
+			m.ellipsoid(plume.translated_local(Vector3(0, 0.076, -0.018)), Vector3(0.005, 0.095, 0.004), Models.JADE, 3, 6, false)
+			m.ellipsoid(pin, Vector3(0.037, 0.037, 0.032), Models.GOLD, 4, 10)
 		"cap":
 			m.ellipsoid(Models.at(top + Vector3(0, -0.01, 0)), Vector3(0.215, 0.13, 0.205), hat, 6, 14)
 			m.ellipsoid(Models.at(top + Vector3(0, -0.03, -0.2), Basis(Vector3.RIGHT, 0.15)), Vector3(0.15, 0.018, 0.12), hat.darkened(0.15), 3, 12)
@@ -368,7 +404,9 @@ func land() -> void:
 	_squash = 1.0
 
 ## Advances the animation. [run_speed] (units/s) sets the stride rate.
-func animate(delta: float, run_speed: float) -> void:
+func animate(delta: float, run_speed: float, vertical_speed := 0.0) -> void:
+	_flight = clampf(vertical_speed / 8.0, -1.0, 1.0)
+	_wind = lerpf(_wind, clampf(run_speed / 10.0, 0.0, 1.0), 1.0 - exp(-9.0 * delta))
 	if pose != _last_pose:
 		_last_pose = pose
 		_since_change = 0.0
@@ -397,6 +435,21 @@ func animate(delta: float, run_speed: float) -> void:
 		_knee_r.rotation.x -= dip * 3.0
 		_hip_l.rotation.x += dip * 1.5
 		_hip_r.rotation.x += dip * 1.5
+	# Feet roll through toe-off, then level out before the next footfall.
+	# The same ankle control keeps idle breathing from lifting the soles.
+	var ground := pose == Pose.RUN or pose == Pose.IDLE
+	for i in 2:
+		var hip := _hip_l if i == 0 else _hip_r
+		var knee := _knee_l if i == 0 else _knee_r
+		var shin := hip.rotation.x + knee.rotation.x
+		var roll := clampf(shin * 0.58, -1.05, 0.26)
+		_ankles[i].rotation.x = roll - shin if pose != Pose.FALL else 0.0
+		if ground:
+			var reach := 0.02 + 0.27 * (cos(hip.rotation.x) + cos(shin))
+			var sole := 0.069 * cos(roll) + maxf(0.0, -sin(roll) * 0.17)
+			_body.position.y = maxf(_body.position.y, reach + sole)
+	_scarf.rotation.x = lerpf(1.08, 0.24, _wind) + 0.14 * sin(_look_t * 12.0) * _wind + _flight * 0.25
+	_scarf.rotation.y = sin(_look_t * 6.3) * 0.16 - _torso.rotation.y
 	# Blinks, and at rest looks about.
 	_blink_t -= delta
 	if _blink_t <= 0.0:
@@ -420,24 +473,28 @@ func _target(delta: float, run_speed: float) -> PackedFloat32Array:
 			_hold_up = minf(_hold_up + delta * 1.5, 1.0)
 			return PackedFloat32Array([0.0, 0.0, 0.04, 0.04,
 				0.15, lerpf(0.2, 2.9, _hold_up), 0.2, lerpf(0.4, 0.1, _hold_up),
-				0.95 + sin(_phase) * 0.026, 0.0, 0.04, 0.0])
+				1.0, 0.0, 0.04 + sin(_phase) * 0.034, 0.06 * sin(_phase * 0.5)])
 		Pose.RUN:
 			_hold_up = 0.0
 			# Short cartoon legs take quick steps.
 			var step := 1.0 + run_speed * 0.04
-			var hz := minf(run_speed / (2.0 * step), 3.6)
+			var hz := minf(run_speed / (2.0 * step), 3.25)
 			_phase += delta * TAU * maxf(hz, 1.4)
 			var s := sin(_phase)
 			var c := cos(_phase)
-			var kl := maxf(0.0, -c) * 1.6 + 0.18
-			var kr := maxf(0.0, c) * 1.6 + 0.18
-			return PackedFloat32Array([s * 0.85, -s * 0.85, kl, kr,
-				-s * 0.9, s * 0.9, 1.2, 1.2,
-				0.93 + s * s * 0.085, 0.0, -0.18, s * 0.13])
+			# Bend the trailing knee during recovery, ahead of the hip swing.
+			var kl := 0.24 + smoothstep(-0.08, 1.0, c - 0.35 * s) * 1.44
+			var kr := 0.24 + smoothstep(-0.08, 1.0, -c + 0.35 * s) * 1.44
+			return PackedFloat32Array([s * 0.86 + 0.21, -s * 0.86 + 0.21, kl, kr,
+				-s * 0.83 - 0.16, s * 0.83 - 0.16, 1.27 - 0.16 * c, 1.27 + 0.16 * c,
+				0.94 + s * s * 0.13, 0.0, -0.22, s * 0.16])
 		Pose.JUMP:
-			return PackedFloat32Array([1.2, 0.55, 1.95, 1.3,
-				2.2, 1.9, 0.5, 0.5,
-				0.95, 0.0, -0.28, 0.0])
+			var tuck := 1.0 - _flight * _flight
+			var reach := smoothstep(-0.1, 0.92, -_flight)
+			return PackedFloat32Array([0.88 + 0.42 * tuck - 0.44 * reach, 0.22 + 0.48 * tuck,
+				0.96 + tuck - 0.63 * reach, 1.68 - 0.96 * reach,
+				1.25 + 0.82 * tuck - 1.52 * reach, 1.63 + 0.65 * tuck - 0.86 * reach,
+				0.61, 0.53, 0.98, 0.0, -0.19 - 0.18 * tuck, 0.19 * _flight])
 		Pose.SLIDE:
 			return PackedFloat32Array([0.5, 0.25, 0.2, 0.6,
 				-0.7, 1.1, 0.4, 0.9,

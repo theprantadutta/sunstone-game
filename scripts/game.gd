@@ -140,6 +140,8 @@ var _bats: Array[Dictionary] = [] ## {node, rel, vel, gone, flee, life}
 var _lights := PackedVector4Array()
 var _strings := {} ## trail id → drops taken from it
 var _motes: CPUParticles3D
+var _sparks: Array[CPUParticles3D] = []
+var _spark_index := 0
 var _mote_set := ""
 var _shadow: MeshInstance3D
 var _halo: MeshInstance3D
@@ -407,6 +409,9 @@ func _reset_run() -> void:
 	_attraction = 0.0
 	_house_key = ""
 	_strings.clear()
+	for burst in _sparks:
+		burst.emitting = false
+		burst.visible = false
 	_hints.clear()
 	_end_coach()
 	_jump_at = 0.0
@@ -869,7 +874,7 @@ func _step_run(delta: float) -> void:
 	else:
 		runner.pose = RunnerModel.Pose.RUN
 	runner.raise = blaze if _slide_t <= 0.0 else 0.0
-	runner.animate(delta, speed)
+	runner.animate(delta, speed, vy)
 	_place_runner(delta)
 	_update_camera(delta)
 	_push_codex()
@@ -1099,6 +1104,7 @@ func _collect() -> void:
 			var p: Vector3 = d.pos
 			if absf(world.u_of(p.x, p.z) - _u) < 0.9 and absf(p.y - (y + 0.7)) < 0.95:
 				d.taken = true
+				_spark_at(p)
 				coins += 1
 				light = minf(light + DROP_LIGHT * Market.drop_scale(save), 1.0)
 				sfx.play(Sfx.COIN)
@@ -1525,6 +1531,60 @@ func _make_motes() -> void:
 	_motes.color_ramp = fade
 	add_child(_motes)
 	_set_motes("jungle")
+	_make_sparks()
+
+## Four overlapping bursts cover a full trail at top speed. Share the star
+## mesh and reuse emitters so collecting a drop never constructs a node.
+func _make_sparks() -> void:
+	var image := Image.create(32, 32, false, Image.FORMAT_RGBA8)
+	for row in 32:
+		for col in 32:
+			var uv := (Vector2(col, row) - Vector2(15.5, 15.5)).abs() / 15.5
+			var edge := sqrt(uv.x) + sqrt(uv.y)
+			var color := Color("#FFFCE0").lerp(Color("#FF9B13"), smoothstep(0.42, 0.92, edge))
+			color.a = 1.0 - smoothstep(0.89, 1.09, edge)
+			image.set_pixel(col, row, color)
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	mat.vertex_color_use_as_albedo = true
+	mat.albedo_texture = ImageTexture.create_from_image(image)
+	var star := QuadMesh.new()
+	star.size = Vector2(0.29, 0.36)
+	star.material = mat
+	var fade := Gradient.new()
+	fade.set_color(1, Color(1, 1, 1, 0))
+	fade.add_point(0.52, Color.WHITE)
+	for i in 4:
+		var burst := CPUParticles3D.new()
+		burst.emitting = false
+		burst.one_shot = true
+		burst.amount = 10
+		burst.explosiveness = 1.0
+		burst.lifetime = 0.32
+		burst.mesh = star
+		burst.color_ramp = fade
+		burst.direction = Vector3.UP
+		burst.spread = 90
+		burst.flatness = 0.9
+		burst.gravity = Vector3(0, -8, 0)
+		burst.initial_velocity_min = 2.2
+		burst.initial_velocity_max = 4.2
+		burst.scale_amount_min = 0.55
+		burst.scale_amount_max = 1.15
+		burst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(burst)
+		_sparks.append(burst)
+
+func _spark_at(pos: Vector3) -> void:
+	if save.saver:
+		return
+	var burst := _sparks[_spark_index]
+	_spark_index = (_spark_index + 1) % _sparks.size()
+	burst.global_position = pos
+	burst.visible = true
+	burst.restart()
 
 func _set_motes(set_id: String) -> void:
 	var key := set_id + "/" + Themes.event_id()

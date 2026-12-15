@@ -61,22 +61,23 @@ static func _rng(seed: int) -> RandomNumberGenerator:
 ## dot. [c] is the centre on the surface, [r] the radius, [right]/[fwd] the
 ## stone's axes.
 static func kin_decal(m: Mesher, c: Vector3, r: float, right: Vector3, fwd: Vector3, col: Color) -> void:
-	var up := Vector3(0, 0.012, 0)
+	var normal := right.cross(fwd).normalized()
+	var up := normal * 0.012
 	for k in 4:
 		var a := PI / 4.0 + k * PI / 2.0
 		var d := (right * cos(a) + fwd * sin(a))
 		var n := (right * -sin(a) + fwd * cos(a))
 		var p := c + d * r * 0.55 + up
-		m.decal(p - d * r * 0.42, p + n * r * 0.25, p + d * r * 0.42, p - n * r * 0.25, col)
+		m.decal(p - d * r * 0.42, p + n * r * 0.25, p + d * r * 0.42, p - n * r * 0.25, col, false, normal)
 	var q := r * 0.18
-	m.decal(c + up - right * q, c + up + fwd * q, c + up + right * q, c + up - fwd * q, col)
+	m.decal(c + up - right * q, c + up + fwd * q, c + up + right * q, c + up - fwd * q, col, false, normal)
 	# The cartouche ring round it.
 	for k in 12:
 		var a0 := TAU * k / 12.0
 		var a1 := TAU * (k + 1) / 12.0
 		var d0 := right * cos(a0) + fwd * sin(a0)
 		var d1 := right * cos(a1) + fwd * sin(a1)
-		m.decal(c + up + d0 * r * 1.05, c + up + d1 * r * 1.05, c + up + d1 * r * 1.22, c + up + d0 * r * 1.22, col)
+		m.decal(c + up + d0 * r * 1.05, c + up + d1 * r * 1.05, c + up + d1 * r * 1.22, c + up + d0 * r * 1.22, col, false, normal)
 
 ## A mark on a road stone, by House: [kind] is the House's "mark". [c] is the
 ## stone's centre on its top face, [right]/[fwd] its axes, [r] about half its
@@ -155,12 +156,17 @@ static func ceiba(m: Mesher, xf: Transform3D, s: float, seed: int) -> void:
 	for i in 3:
 		var a := TAU * i / 3.0 + r.randf()
 		m.box(sub(xf, Vector3(sin(a) * 0.38 * s, 0.32 * s, cos(a) * 0.38 * s), Basis(Vector3.UP, a)), Vector3(0.16 * s, 0.64 * s, 0.7 * s), BARK.darkened(0.15))
-	var cols := [LEAF, LEAF_DARK, LEAF_LIGHT]
+	# The broad crown catches light at its upper edges. Side clusters break
+	# up the silhouette without adding an outline pass to every leaf.
+	var cols := [Color("#166858"), Color("#29976B"), Color("#8ABD51")]
 	var tiers := [[0.0, 2.3], [0.7, 1.75], [1.3, 1.15]]
 	for i in 3:
 		var t: Array = tiers[i]
 		var o := Vector3(r.randf_range(-0.3, 0.3), h + t[0] * s, r.randf_range(-0.3, 0.3))
-		m.blob(sub(xf, o, Basis().scaled(Vector3(1.0, 0.42, 1.0))), t[1] * s, cols[(seed + i) % 3], 0.18, seed + i)
+		m.blob(sub(xf, o, Basis().scaled(Vector3(1.0, 0.42, 1.0))), t[1] * s, cols[i], 0.18, seed + i)
+	for side in [-1.0, 1.0]:
+		var branch := Vector3(side * 1.62 * s, h - r.randf_range(0.05, 0.58) * s, 0)
+		m.blob(sub(xf, branch, Basis().scaled(Vector3(1.1, 0.65, 0.95))), 1.15 * s, cols[1], 0.19, seed + int(side), false, false)
 
 static func bush(m: Mesher, xf: Transform3D, s: float, seed: int) -> void:
 	var col: Color = [LEAF, LEAF_DARK, LEAF_LIGHT][seed % 3]
@@ -168,11 +174,19 @@ static func bush(m: Mesher, xf: Transform3D, s: float, seed: int) -> void:
 	m.blob(sub(xf, Vector3(0.5 * s, 0.3 * s, 0.3 * s)), 0.45 * s, LEAF_DARK, 0.3, seed + 3)
 
 static func fern(m: Mesher, xf: Transform3D, s: float, seed: int) -> void:
-	for i in 7:
-		var a := TAU * i / 7.0 + seed
-		var b := Basis(Vector3.UP, a) * Basis(Vector3.RIGHT, -0.75)
-		m.box(xf * Transform3D(b.scaled(Vector3(s, s, s)), Vector3(sin(a) * 0.35 * s, 0.3 * s, cos(a) * 0.35 * s)),
-			Vector3(0.22, 0.05, 1.15), LEAF_LIGHT if i % 2 == 0 else LEAF)
+	# A folded blade has a dark flank, a bright ridge and a tapered tip.
+	for i in 8:
+		var a := TAU * i / 8.0 + float(seed % 31)
+		var dir := Vector3(sin(a), 0, cos(a))
+		var across := Vector3(cos(a), 0, -sin(a)) * (0.16 * s)
+		var height := (1.08 if i % 2 == 0 else 0.62) * s
+		var mid := dir * 0.46 * s + Vector3.UP * height * 0.76
+		var ridge := xf * (mid + Vector3.UP * 0.13 * s)
+		var tip := xf * (dir * s + Vector3.UP * height)
+		var left := xf * (mid - across)
+		var right := xf * (mid + across)
+		m.decal(xf.origin, left, tip, ridge, Color("#168567"))
+		m.decal(xf.origin, ridge, tip, right, Color("#8CCB54") if i % 2 else Color("#45B880"))
 
 ## Maize, the plant the first people were made from: stalks with long leaves
 ## and a gold ear.
@@ -565,6 +579,21 @@ static func start_temple(m: Mesher, xf: Transform3D) -> void:
 	m.box(sub(xf, Vector3(0, 10.0, 8.48)), Vector3(1.4, 2.2, 0.04), PIT, false, false)
 	m.box(sub(xf, Vector3(0, 12.2, 10.0)), Vector3(4.6, 0.4, 3.4), CINNABAR)
 	for side in [-1.0, 1.0]:
+		# Inlaid stair rails and gold relief on the plaza facade.
+		for tier in 5:
+			var z := 0.96 + tier * 1.3
+			var y := 0.65 + 1.5 * tier
+			var width := (20.0 - tier * 3.0) * 0.5
+			for j in int((width - 2.1) / 1.35):
+				var x: float = side * (2.95 + j * 1.35)
+				var plaque := sub(xf, Vector3(x, y, z))
+				m.box(plaque, Vector3(1.08, 0.87, 0.12), Color("#186662"), false, false)
+				carve(m, sub(plaque, Vector3(0, 0.34, -0.07)), 0.86, 0.68, j + 7 * tier, GOLD)
+		m.box(sub(xf, Vector3(2.1 * side, 4.4, 3.1), Basis(Vector3.RIGHT, 0.61)), Vector3(0.33, 10.2, 0.35), MAYA_BLUE)
+		for i in 3:
+			var p := Vector3(side * (5.6 + i * 0.66), 0, -5.5 - i * 1.9)
+			fern(m, sub(xf, p), 1.5 + i * 0.35, i + 9)
+		ceiba(m, sub(xf, Vector3(side * 7.8, 0, -4.95)), 1.6, 12 + int(side))
 		serpent_head(m, sub(xf, Vector3(side * 2.4, 0, -0.2)))
 		brazier(m, sub(xf, Vector3(side * 5.5, 0, -1.0)), int(side * 7))
 
@@ -645,10 +674,11 @@ static func gift(m: Mesher, xf: Transform3D, seed: int) -> void:
 static func coin_mesh() -> ArrayMesh:
 	var m := Mesher.new()
 	var upright := Basis(Vector3.RIGHT, PI / 2.0)
-	m.prism(Transform3D(upright, Vector3(0, 0, -0.06)), 0.3, 0.3, 0.12, 16, GOLD, true)
+	m.prism(Transform3D(upright, Vector3(0, 0, -0.06)), 0.32, 0.32, 0.12, 16, Color("#FF9A12"), true)
+	m.prism(Transform3D(upright, Vector3(0, 0, -0.064)), 0.275, 0.275, 0.128, 16, Color("#FFCE32"), true, Color.TRANSPARENT, false)
 	for face in [-1.0, 1.0]:
 		for k in 4:
 			var a := PI / 4.0 + k * PI / 2.0
 			var petal := Basis(Vector3.FORWARD, a) * Basis().scaled(Vector3(1.0, 0.55, 1.0))
-			m.box(Transform3D(petal, Vector3(cos(a) * 0.13, sin(a) * 0.13, face * 0.07)), Vector3(0.15, 0.15, 0.03), FLAME_CORE, true, false)
+			m.box(Transform3D(petal, Vector3(cos(a) * 0.13, sin(a) * 0.13, face * 0.07)), Vector3(0.18, 0.17, 0.03), Color("#FFFADE"), true, false)
 	return m.commit()

@@ -738,7 +738,9 @@ func _spin(c: Chunk) -> void:
 		var d: Dictionary = c.drops[i]
 		var pos: Vector3 = d.pos
 		if d.taken:
-			c.drop_mm.set_instance_transform(i, Transform3D(Basis().scaled(Vector3.ZERO), pos))
+			if not d.get("hidden", false):
+				c.drop_mm.set_instance_transform(i, Transform3D(Basis().scaled(Vector3.ZERO), pos))
+				d.hidden = true
 		else:
 			pos.y += sin(_coin_angle * 2.0 + d.s) * 0.08
-			c.drop_mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, _coin_angle + d.s), pos))
+			c.drop_mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, 0.88 * sin(_coin_angle + d.s * 0.55)), pos))

@@ -43,12 +43,24 @@ class TestRun:
 
 	func exercise(hz: int) -> bool:
 		_go_title()
+		for burst in _sparks:
+			if burst.visible or burst.emitting:
+				return false
+		runner.animate(0.4, 0.0)
+		var idle_scarf := runner._scarf.rotation.x
 		_start_run()
 		var dt := 1.0 / hz
 		for i in roundi(hz * 1.2):
 			_process(dt)
 			if runner.pose != RunnerModel.Pose.RUN or not on_screen():
 				return false
+			for ankle in runner._ankles:
+				var toe := runner.to_local(ankle.to_global(Vector3(0, -0.069, -0.17)))
+				if not toe.is_finite() or toe.y < -0.001:
+					push_error("Boot crossed the road at %d Hz" % hz)
+					return false
+		if runner._scarf.rotation.x >= idle_scarf:
+			return false
 		_jump()
 		_move(1)
 		for i in roundi(hz * 0.1):
@@ -69,6 +81,23 @@ class TestRun:
 			_process(dt)
 		return absf(blaze - 0.93144) < 0.001
 
+	func check_pickups() -> bool:
+		var pool := _sparks.duplicate()
+		if pool.is_empty():
+			return false
+		save.saver = true
+		_spark_at(Vector3.ONE)
+		save.saver = false
+		if _spark_index != 0:
+			return false
+		for i in pool.size() + 1:
+			var pos := Vector3(0, 1, -i)
+			_spark_at(pos)
+			var burst: CPUParticles3D = pool[i % pool.size()]
+			if not burst.visible or burst.global_position != pos:
+				return false
+		return _sparks == pool
+
 	func check_bends() -> bool:
 		for lane in [-1, 0, 1]:
 			for i in range(20, 3200):
@@ -86,6 +115,10 @@ func _initialize() -> void:
 func _check() -> void:
 	var game := TestRun.new()
 	root.add_child(game)
+	if not game.check_pickups():
+		push_error("Pickup reuse or battery saver check failed")
+		quit(1)
+		return
 	for hz in [30, 60, 90, 120]:
 		if not game.exercise(hz):
 			push_error("Motion failed at %d Hz" % hz)
@@ -104,5 +137,5 @@ func _check() -> void:
 			push_error("World left a scenery task running on exit")
 			quit(1)
 			return
-	print("Motion, camera and shutdown checks passed")
+	print("Motion, pickups, camera and shutdown checks passed")
 	quit()
