@@ -17,6 +17,8 @@ the run. The UI is the **Codex**
 (Maya codex pages, glyph-block buttons). Store title **Sunstone: Maya Temple Runner**
 (was "Sunstone: Dusk Run" until Nov 2026; launcher label "Sunstone"), package `com.pranta.sunstone`. Visual identity:
 **`DESIGN.md`** — read it before touching UI or 3D art. Roadmap: **`PLAN.md`**.
+The December 2026 graphics [handoff](docs/dusk-run/README.md) includes Android
+captures, frame timings and regression checks for `polish/dusk-run`.
 The hold-to-blaze version (1.0.x, ruleset 1) is in git history before the
 `lanes` branch.
 
