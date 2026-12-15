@@ -76,6 +76,12 @@ var _trail_id := 0
 var attached := 0 ## chunks that have joined the scene (profiling)
 var _parts: Array[Chunk] = [] ## chunks with pieces still to join
 
+## Each pending bake is bound to this World and reads its path and seed.
+## Wait before the scene tree frees the world, even when quitting mid-run.
+func _exit_tree() -> void:
+	for c in _chunks:
+		_join_bake(c)
+
 func reset(run_seed: int) -> void:
 	for c in _chunks:
 		_free(c)
@@ -217,10 +223,13 @@ func poll() -> void:
 			_finish(c)
 			return
 
-func _free(c: Chunk) -> void:
+func _join_bake(c: Chunk) -> void:
 	if c.task >= 0:
 		WorkerThreadPool.wait_for_task_completion(c.task)
 		c.task = -1
+
+func _free(c: Chunk) -> void:
+	_join_bake(c)
 	if c.node:
 		c.node.queue_free()
 		c.node = null
@@ -228,8 +237,7 @@ func _free(c: Chunk) -> void:
 func _finish(c: Chunk) -> void:
 	if c.task < 0:
 		return
-	WorkerThreadPool.wait_for_task_completion(c.task)
-	c.task = -1
+	_join_bake(c)
 	_attach(c)
 
 func _make(i: int) -> Chunk:
