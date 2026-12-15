@@ -496,6 +496,7 @@ func _bake(c: Chunk) -> void:
 			var basis := Basis.looking_at(-side * right(g.s), Vector3.UP)
 			Models.gate_pylon(items, Models.at(pos, basis.scaled(Vector3.ONE * 1.3)), hh.accent, c.seed + int(side))
 	if c.index == floori(PLAZA_BACK / CHUNK):
+		Models.plaza_sun(items, Vector3(0, 0.006, 3.0))
 		Models.start_temple(items, Models.at(Vector3(0, 0, -PLAZA_BACK)))
 	c.baked = [m.bake(), left.bake(), right_m.bake(), items.bake()]
 
@@ -534,7 +535,7 @@ func _road_row(m: Mesher, c: Chunk, s0: float, h: Dictionary, r: RandomNumberGen
 		var bed_top := Vector3(0, 0.26, 0)
 		m.block([bed[0], bed[1], bed[2], bed[3], bed[0] + bed_top, bed[1] + bed_top, bed[2] + bed_top, bed[3] + bed_top], Models.STONE_DARK, false, false)
 		var mark_p := 0.025 if h.mark == "kin" else 0.11
-		if roll > 1.0 - mark_p:
+		if roll > 1.0 - mark_p and not (plaza and s0 == -4.0 and absi(k * 2 + 1 - cols) <= 1):
 			var sm := (s0 + s1) / 2.0
 			var um := (f0 + f1) / 2.0 * (w0 + w1) / 2.0
 			Models.road_mark(m, "kin" if plaza else h.mark, point(sm, um), 0.9, right(sm), forward(sm), r)
@@ -550,6 +551,15 @@ func _road_row(m: Mesher, c: Chunk, s0: float, h: Dictionary, r: RandomNumberGen
 		var cap := [point(s0, e0 - side * 0.03, CURB_H), point(s0, o0 + side * 0.03, CURB_H), point(s1, o1 + side * 0.03, CURB_H), point(s1, e1 - side * 0.03, CURB_H)]
 		var lift := Vector3(0, 0.09, 0)
 		m.block([cap[0], cap[1], cap[2], cap[3], cap[0] + lift, cap[1] + lift, cap[2] + lift, cap[3] + lift], h.accent)
+		# Narrow gilded inlays lead the eye along the curve, outside the lanes.
+		if not plaza:
+			var mid := (s0 + s1) * 0.5
+			var pivot := point(mid, (e0 + e1 + side * CURB_W) * 0.5, CURB_H + 0.101)
+			var along := forward(mid)
+			var across := right(mid) * 0.135
+			m.decal(pivot + along * 0.47, pivot + across, pivot - along * 0.47, pivot - across, h.accent.darkened(0.34))
+			pivot.y += 0.006
+			m.decal(pivot + along * 0.24, pivot + across * 0.55, pivot - along * 0.24, pivot - across * 0.55, Models.FLAME_CORE)
 		# The frieze on the outer face: a cinnabar band over a Maya-blue line.
 		for band in [[-1.15, -0.7, Models.CINNABAR], [-1.42, -1.3, Models.MAYA_BLUE]]:
 			var a := [point(s0, o0, band[0]), point(s0, o0 + side * 0.02, band[0]), point(s1, o1 + side * 0.02, band[0]), point(s1, o1, band[0])]
@@ -584,6 +594,25 @@ func _decor(sides: Array, c: Chunk, h: Dictionary, r: RandomNumberGenerator) -> 
 					var kind := _pick(Themes.decor(DECOR, set_id, band[0]), r)
 					_place(sides[0] if side < 0.0 else sides[1], kind, s, side, r.randf_range(band[1], band[2]), r)
 				s += r.randf_range(band[3], band[4])
+	# A rhythmic outer canopy above the shorter ceibas. Deterministic offsets
+	# keep the road RNG and existing placement unchanged.
+	if set_id in ["jungle", "jaguars"]:
+		var sign_x := 1.0 if c.index % 2 else -1.0
+		var at_s := c.s0 + 6.0
+		var half_width := width(at_s) * 0.5 + CURB_W
+		var side_mesh: Mesher = sides[0] if sign_x < 0.0 else sides[1]
+		var pos := point(at_s, sign_x * (half_width + 3.9), FLOOR_Y)
+		if Themes.event_id() == "winter":
+			Models.pine(side_mesh, Models.at(pos), 2.24 + (c.seed % 3) * 0.13, c.seed)
+		else:
+			Models.palm(side_mesh, Models.at(pos), 1.21 + (c.seed % 3) * 0.12, c.seed)
+		var bank := point(at_s, -sign_x * (half_width + 1.85), -0.95)
+		var other_mesh: Mesher = sides[1] if sign_x < 0.0 else sides[0]
+		Models.bush(other_mesh, Models.at(bank), 1.45, c.seed)
+		if Themes.event_id() == "winter":
+			Models.snowman(other_mesh, Models.at(bank + Vector3.UP * 0.6, Basis.looking_at(sign_x * right(at_s))), 1.12, c.seed)
+		else:
+			Models.heliconia(other_mesh, Models.at(bank + Vector3.UP * 0.6), 1.21, c.seed)
 	# Vines and roots spilling down the causeway walls.
 	if set_id in ["jungle", "jaguars", "bats"]:
 		var vine_col: Color = Models.LEAF if set_id != "bats" else Models.CAVE_DARK
@@ -725,11 +754,19 @@ func _attach_part(c: Chunk) -> void:
 	c.node.add_child(mi)
 
 ## Spins every sun-drop and hides the taken ones; call once a frame.
-func spin(delta: float) -> void:
+func spin(delta: float, camera_z: float) -> void:
 	poll()
 	_coin_angle = fmod(_coin_angle + delta * 3.0, TAU)
 	for c in _chunks:
-		_spin(c)
+		if c.node == null:
+			continue
+		# Leave room around the 58 m fog boundary for overhanging crowns.
+		# Keep geometry prepared, but skip submissions and coin uploads.
+		var in_view := c.s0 + camera_z <= 68.0
+		if c.node.visible != in_view:
+			c.node.visible = in_view
+		if in_view:
+			_spin(c)
 
 func _spin(c: Chunk) -> void:
 	if c.drop_mm == null:

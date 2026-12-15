@@ -23,6 +23,9 @@ The road changes from warm pigment to indigo as the sun goes down.
   contact shadow shrinks during jumps. The materials use no shadow maps.
 - A gradient sky, scattered stars and layered silhouettes of distant
   temples give the horizon depth. The title sun and clouds sit behind the plaza.
+- A tiled sun marks the starting position. Palms and scarlet flowers
+  frame the road. Dappled light moves over the ground at dusk. The daytime
+  shade fades as the stone takes over and cool light rises above the ridges.
 - Flames, sun-drops, the Sunstone, eyes and lava remain bright in the dark.
 - Each House has its own paving, road marks, curbs, scenery and drifting
   motes. A light paper grain on scenery stays fixed to the screen.
@@ -92,6 +95,10 @@ The splash sun settles into the title as jade wings unfold. The camera sweeps
 around the runner at launch, looks into curves and follows part of a jump.
 Sun-drop counts pop on collection. The results page unfolds before the
 distance is counted out. Buttons press into their rims.
+
+The knees and scarf bend on a weighted skeleton. A collected sun-drop
+scatters stars and sends a glint to the counter. The score updates at contact.
+Battery saver disables both pickup effects.
 
 ## Copy
 

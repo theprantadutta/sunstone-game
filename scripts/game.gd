@@ -409,9 +409,7 @@ func _reset_run() -> void:
 	_attraction = 0.0
 	_house_key = ""
 	_strings.clear()
-	for burst in _sparks:
-		burst.emitting = false
-		burst.visible = false
+	_clear_pickups()
 	_hints.clear()
 	_end_coach()
 	_jump_at = 0.0
@@ -690,6 +688,8 @@ func _apply_graphics() -> void:
 	_render_scale = 0.7 if save.saver else 1.0
 	get_viewport().scaling_3d_scale = 0.5 if _page_scaled else _render_scale
 	get_viewport().msaa_3d = Viewport.MSAA_DISABLED if save.saver else Viewport.MSAA_4X
+	if save.saver:
+		_clear_pickups()
 	if _motes:
 		_motes.visible = not save.saver
 		_motes.emitting = not save.saver
@@ -722,7 +722,7 @@ func _process(delta: float) -> void:
 		_prev_events = _events
 		_events = []
 		_tour_frame(delta)
-	world.spin(delta)
+	world.spin(delta, camera.position.z)
 	if _tour and world.attached != _attached_seen:
 		_events.append("chunk")
 		_attached_seen = world.attached
@@ -1105,6 +1105,8 @@ func _collect() -> void:
 			if absf(world.u_of(p.x, p.z) - _u) < 0.9 and absf(p.y - (y + 0.7)) < 0.95:
 				d.taken = true
 				_spark_at(p)
+				if not save.saver and not camera.is_position_behind(p):
+					ui.collect_drop(camera.unproject_position(p))
 				coins += 1
 				light = minf(light + DROP_LIGHT * Market.drop_scale(save), 1.0)
 				sfx.play(Sfx.COIN)
@@ -1551,31 +1553,39 @@ func _make_sparks() -> void:
 	mat.vertex_color_use_as_albedo = true
 	mat.albedo_texture = ImageTexture.create_from_image(image)
 	var star := QuadMesh.new()
-	star.size = Vector2(0.29, 0.36)
+	star.size = Vector2(0.23, 0.29)
 	star.material = mat
 	var fade := Gradient.new()
+	fade.set_color(0, Color.WHITE)
 	fade.set_color(1, Color(1, 1, 1, 0))
 	fade.add_point(0.52, Color.WHITE)
 	for i in 4:
 		var burst := CPUParticles3D.new()
 		burst.emitting = false
 		burst.one_shot = true
-		burst.amount = 10
+		burst.amount = 12
 		burst.explosiveness = 1.0
 		burst.lifetime = 0.32
 		burst.mesh = star
 		burst.color_ramp = fade
 		burst.direction = Vector3.UP
-		burst.spread = 90
-		burst.flatness = 0.9
+		burst.spread = 74
+		burst.flatness = 0.04
 		burst.gravity = Vector3(0, -8, 0)
 		burst.initial_velocity_min = 2.2
-		burst.initial_velocity_max = 4.2
+		burst.initial_velocity_max = 5.3
 		burst.scale_amount_min = 0.55
 		burst.scale_amount_max = 1.15
 		burst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(burst)
 		_sparks.append(burst)
+
+func _clear_pickups() -> void:
+	for burst in _sparks:
+		burst.emitting = false
+		burst.visible = false
+	if ui:
+		ui.clear_drop_effects()
 
 func _spark_at(pos: Vector3) -> void:
 	if save.saver:
@@ -1595,7 +1605,7 @@ func _set_motes(set_id: String) -> void:
 	_motes.color = m[0]
 	_motes.gravity = Vector3(0.0, m[1], 0.0)
 	_motes.scale_amount_min = m[2] * 0.7
-	_motes.scale_amount_max = m[2] * 1.5
+	_motes.scale_amount_max = m[2] * (0.97 if set_id == "jungle" else 1.5)
 
 func _place_motes() -> void:
 	_motes.global_position = Vector3(x, 1.6, -s - 7.0)
@@ -1606,7 +1616,7 @@ func _place_halo(_delta: float) -> void:
 	_halo.global_position = runner.stone_global()
 	var size := lerpf(0.9, 2.6, blaze) * (0.35 + 0.65 * light)
 	if state == State.TITLE:
-		size = 1.15
+		size = 1.18 + sin(_title_t * 3.8) * 0.11
 	elif state == State.DYING or state == State.OFFER or state == State.RESULTS:
 		size = 0.4
 	_halo.scale = Vector3.ONE * size

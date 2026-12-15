@@ -47,19 +47,21 @@ class TestRun:
 			if burst.visible or burst.emitting:
 				return false
 		runner.animate(0.4, 0.0)
-		var idle_scarf := runner._scarf.rotation.x
+		var rig := runner._rig
+		var idle_scarf := rig.get_bone_pose_rotation(rig.TAIL).get_euler().x
 		_start_run()
 		var dt := 1.0 / hz
 		for i in roundi(hz * 1.2):
 			_process(dt)
 			if runner.pose != RunnerModel.Pose.RUN or not on_screen():
 				return false
-			for ankle in runner._ankles:
-				var toe := runner.to_local(ankle.to_global(Vector3(0, -0.069, -0.17)))
+			for boot in ["Boot.L", "Boot.R"]:
+				var ankle := rig.get_bone_global_pose(rig.find_bone(boot))
+				var toe := runner.to_local(rig.to_global(ankle * Vector3(0, -0.069, -0.17)))
 				if not toe.is_finite() or toe.y < -0.001:
 					push_error("Boot crossed the road at %d Hz" % hz)
 					return false
-		if runner._scarf.rotation.x >= idle_scarf:
+		if rig.get_bone_pose_rotation(rig.TAIL).get_euler().x >= idle_scarf:
 			return false
 		_jump()
 		_move(1)
@@ -85,10 +87,15 @@ class TestRun:
 		var pool := _sparks.duplicate()
 		if pool.is_empty():
 			return false
+		ui.collect_drop(Vector2(270, 400))
+		if not ui._flights.is_processing():
+			return false
 		save.saver = true
+		_apply_graphics()
 		_spark_at(Vector3.ONE)
 		save.saver = false
-		if _spark_index != 0:
+		_apply_graphics()
+		if _spark_index != 0 or ui._flights.is_processing():
 			return false
 		for i in pool.size() + 1:
 			var pos := Vector3(0, 1, -i)
@@ -97,6 +104,25 @@ class TestRun:
 			if not burst.visible or burst.global_position != pos:
 				return false
 		return _sparks == pool
+
+	func check_costumes() -> bool:
+		for character in Themes.CHARACTERS:
+			var actor := Shop.dress(character.id, "", "own", "sun")
+			add_child(actor)
+			var skeleton := actor._rig
+			var ok := skeleton.get_bone_count() == 11
+			for mesh in skeleton.get_children():
+				ok = ok and mesh.skin.get_bind_count() == skeleton.get_bone_count()
+			for pose in RunnerModel.Pose.values():
+				actor.pose = pose
+				actor.animate(0.3, 12.0)
+				for i in skeleton.get_bone_count():
+					ok = ok and skeleton.get_bone_global_pose(i).is_finite()
+			actor.free()
+			if not ok:
+				push_error("Invalid rig for %s" % character.id)
+				return false
+		return true
 
 	func check_bends() -> bool:
 		for lane in [-1, 0, 1]:
@@ -115,6 +141,9 @@ func _initialize() -> void:
 func _check() -> void:
 	var game := TestRun.new()
 	root.add_child(game)
+	if not game.check_costumes():
+		quit(1)
+		return
 	if not game.check_pickups():
 		push_error("Pickup reuse or battery saver check failed")
 		quit(1)

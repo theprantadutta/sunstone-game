@@ -96,6 +96,7 @@ uniform vec3 night_hi : source_color = vec3(0.17, 0.21, 0.45);
 uniform vec3 ring_col : source_color = vec3(0.72, 0.2, 0.16);
 uniform vec3 stone_col : source_color = vec3(1.0, 0.8, 0.45);
 uniform sampler2D grain : filter_linear, repeat_enable;
+uniform sampler2D canopy : filter_linear_mipmap, repeat_enable;
 uniform float grain_amount = 1.0;
 uniform float grain_scale = 256.0;
 uniform vec3 sun_dir = vec3(-0.4, 0.9, 0.22);
@@ -129,6 +130,15 @@ void fragment() {
 		col *= 1.0 - 0.11 * h;
 		night *= 1.0 - 0.08 * h;
 	}
+	// Broken sunlight on the paving. Sample in world coordinates so patches
+	// stay on their own stones when the camera swings or the player jumps.
+	float daylight = smoothstep(7.0, 25.0, amb);
+	if (!character && daylight > 0.0 && abs(wpos.y) < 0.055 && n.y > 0.9) {
+		float leafy = texture(canopy, (wpos.xz + vec2(wob_t * 0.09, 0.0)) * 0.059).r;
+		float shade_mask = smoothstep(0.49, 0.61, leafy) * daylight;
+		float clear = smoothstep(1.2, 4.3, distance(stone.xz, wpos.xz));
+		col *= mix(vec3(1.0), vec3(0.81, 0.82, 0.92), shade_mask * clear);
+	}
 	float edge;
 	float m = paint(wpos.xz, edge);
 	// A warm wash close to the stone: its own light on the ground.
@@ -159,7 +169,7 @@ void vertex() {
 
 void fragment() {
 	vec3 col = pigment(COLOR.rgb) * strength;
-	col = mix(col, fade_col, smoothstep(fade_near, fade_far, distance(CAMERA_POSITION_WORLD, wpos)) * 0.7);
+	col = mix(col, fade_col, smoothstep(fade_near, fade_far, distance(CAMERA_POSITION_WORLD, wpos)));
 	ALBEDO = col;
 }
 """ % _PAINT_UNIFORMS
@@ -175,6 +185,10 @@ varying vec3 wpos;
 
 void vertex() {
 	vec3 dir = mat3(MODEL_MATRIX) * vec3(UV.x, UV.y, UV2.x);
+	// Skinning rotates normals but leaves the packed UV directions untouched.
+	if (COLOR.a > 0.9 && COLOR.a < 0.99) {
+		dir = normalize(NORMAL) * length(dir);
+	}
 	float dist = length(CAMERA_POSITION_WORLD - VERTEX);
 	VERTEX += dir * width * clamp(dist / 20.0, 0.06, 3.0);
 	wpos = VERTEX;
@@ -234,6 +248,15 @@ static func _ensure() -> void:
 	_world.set_shader_parameter("night_lo", NIGHT_LO)
 	_world.set_shader_parameter("night_hi", NIGHT_HI)
 	_world.set_shader_parameter("ring_col", GOLD_RIM)
+	# Seamless and mipmapped to avoid distant shimmer. Local seed, independent
+	# of the daily route and the player's random stream.
+	var foliage := FastNoiseLite.new()
+	foliage.seed = 412
+	foliage.frequency = 0.036
+	foliage.fractal_octaves = 4
+	var shade := foliage.get_seamless_image(128, 128)
+	shade.generate_mipmaps()
+	_world.set_shader_parameter("canopy", ImageTexture.create_from_image(shade))
 	_world_flat = _world.duplicate()
 	_world.next_pass = _outline
 	_glow = _material(_GLOW_SHADER)

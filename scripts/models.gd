@@ -168,6 +168,60 @@ static func ceiba(m: Mesher, xf: Transform3D, s: float, seed: int) -> void:
 		var branch := Vector3(side * 1.62 * s, h - r.randf_range(0.05, 0.58) * s, 0)
 		m.blob(sub(xf, branch, Basis().scaled(Vector3(1.1, 0.65, 0.95))), 1.15 * s, cols[1], 0.19, seed + int(side), false, false)
 
+## Curved trunks and folded fronds give the canopy a distinct silhouette.
+## Build them into the existing scenery batches, with no per-leaf nodes.
+static func palm(m: Mesher, xf: Transform3D, size: float, seed: int) -> void:
+	var r := _rng(seed)
+	var lean := Vector3(r.randf_range(-1.65, 1.65), 0, r.randf_range(-0.65, 0.65))
+	var prev := xf.origin
+	for k in range(1, 6):
+		var u := k * 0.2
+		var p := xf * ((lean * (u * (2.0 - u)) + Vector3.UP * u * 6.4) * size)
+		var axis := p - prev
+		var b := Basis(Quaternion(Vector3.UP, axis.normalized()))
+		m.prism(at(prev, b), (0.34 - u * 0.14) * size, (0.29 - u * 0.14) * size,
+				axis.length() + 0.06, 7, Color("#834433") if k % 2 else Color("#995433"), false, Color.TRANSPARENT, false)
+		prev = p
+	for i in 10:
+		var a := TAU * i / 10.0 + seed % 7
+		var reach := 3.2 if i % 2 else 2.6
+		var lift := 0.6 if i % 2 else 1.55
+		var dir := xf.basis * Vector3(sin(a), 0, cos(a))
+		var across := dir.cross(Vector3.UP)
+		var green := Color("#0A8C70") if i % 2 else Color("#66BD43")
+		var last := prev
+		var edge := Vector3.ZERO
+		for j in range(1, 5):
+			var u := j * 0.25
+			var tip := prev + (dir * (u * reach) + Vector3.UP * (u * lift + 0.8 * sin(u * PI) - u * u * 1.6)) * size
+			var rim := across * (sin(PI * u) * 0.54 * size)
+			for side in [-1, 1]:
+				var col := green if side < 0 else green.darkened(0.26)
+				var p: Vector3 = last + edge * side - Vector3.UP * edge.length() * 0.51
+				var q: Vector3 = tip + rim * side - Vector3.UP * rim.length() * 0.51
+				var n := (tip - last).cross(across).normalized()
+				if n.y < 0.0:
+					n = -n
+				# Show the golden tops from above and cooler undersides on the plaza.
+				m.decal(last, tip, q, p, col, false, n)
+				m.decal(last, tip, q, p, col.darkened(0.2), false, -n)
+			last = tip
+			edge = rim
+
+## Scarlet heliconias growing out of the ferns. All petals are cut from a
+## pair of folded faces. The stems and leaves stay outside the playable road.
+static func heliconia(m: Mesher, xf: Transform3D, s: float, seed: int) -> void:
+	fern(m, xf, s, seed)
+	for i in 3:
+		var stem := sub(xf, Vector3((i - 1) * 0.32, 0, 0.16 * (i % 2)) * s, Basis(Vector3.BACK, (1 - i) * 0.28))
+		var height := s * (1.25 if i == 1 else 0.93)
+		m.prism(stem, 0.033 * s, 0.022 * s, height, 4, JADE, false, Color.TRANSPARENT, false)
+		for j in 4:
+			var side := -1.0 if j % 2 else 1.0
+			var bud := sub(stem, Vector3.UP * (height - (3 - j) * s * 0.093), Basis(Vector3.BACK, side * (0.97 - j * 0.16)))
+			m.prism(bud, 0.058 * s, 0.089 * s, 0.17 * s, 4, Color("#EF334B"), false, Color.TRANSPARENT, false)
+			m.prism(sub(bud, Vector3.UP * 0.17 * s), 0.09 * s, 0.006 * s, 0.14 * s, 4, Color("#FF9735"), false, Color.TRANSPARENT, false)
+
 static func bush(m: Mesher, xf: Transform3D, s: float, seed: int) -> void:
 	var col: Color = [LEAF, LEAF_DARK, LEAF_LIGHT][seed % 3]
 	m.blob(sub(xf, Vector3(0, 0.35 * s, 0), Basis().scaled(Vector3(1.3, 0.75, 1.1))), 0.7 * s, col, 0.3, seed)
@@ -564,6 +618,25 @@ static func gate_pylon(m: Mesher, xf: Transform3D, accent: Color, seed: int) -> 
 	m.prism(sub(xf, Vector3(0, 4.42, 0)), 0.5, 0.6, 0.2, 8, STONE_DARK)
 	flame(m, sub(xf, Vector3(0, 4.6, 0)), 1.5, seed)
 
+## Flush mosaic around the starting mark. One surface, below the shadow.
+static func plaza_sun(m: Mesher, center: Vector3) -> void:
+	for i in 32:
+		var a := TAU * i / 32.0
+		var b := TAU * (i + 1) / 32.0
+		var d := Vector3(cos(a), 0, sin(a))
+		var e := Vector3(cos(b), 0, sin(b))
+		var trim := Color("#0B6669") if i % 2 else Color("#128B83")
+		m.decal(center, center + d * 0.96, center + e * 0.96, center, Color("#FFD793"))
+		m.decal(center + d * 0.96, center + d * 1.23, center + e * 1.23, center + e * 0.96, trim)
+		m.decal(center + d * 1.23, center + d * 1.28, center + e * 1.28, center + e * 1.23, Color("#A24434"))
+		var sunray := (d + e).normalized()
+		var tip := center + sunray * (1.52 if i % 2 else 1.4)
+		m.decal(center + d * 1.28, tip, center + e * 1.28, center + e * 1.28, OCHRE)
+		var mid := center + sunray * 1.09 + Vector3.UP * 0.002
+		var across := sunray.cross(Vector3.UP)
+		m.decal(mid + sunray * 0.09, mid + across * 0.072, mid - sunray * 0.09, mid - across * 0.072, FLAME_CORE if i % 2 else GOLD)
+	kin_decal(m, center, 0.75, Vector3.RIGHT, Vector3.FORWARD, Color("#D25738"))
+
 ## The temple the run leaves from: a painted pyramid behind the plaza, its dark
 ## doorway where the Sunstone was taken. Faces -Z.
 static func start_temple(m: Mesher, xf: Transform3D) -> void:
@@ -579,6 +652,30 @@ static func start_temple(m: Mesher, xf: Transform3D) -> void:
 	m.box(sub(xf, Vector3(0, 10.0, 8.48)), Vector3(1.4, 2.2, 0.04), PIT, false, false)
 	m.box(sub(xf, Vector3(0, 12.2, 10.0)), Vector3(4.6, 0.4, 3.4), CINNABAR)
 	for side in [-1.0, 1.0]:
+		# A pair of bright borders frames the stairs and the explorer.
+		for k in 4:
+			var planter := Vector3(side * (2.65 + k * 0.84), 0, -5.35 + k * 0.22)
+			var frame := sub(xf, planter)
+			m.box(sub(frame, Vector3.UP * 0.24), Vector3(0.85, 0.48, 1.05), Color("#225555"))
+			m.box(sub(frame, Vector3.UP * 0.46), Vector3(0.86, 0.09, 1.08), GOLD, false, false)
+			if Themes.event_id() == "winter":
+				m.box(sub(frame, Vector3.UP * 0.55), Vector3(0.86, 0.12, 1.08), SNOW, false, false)
+				gift(m, sub(frame, Vector3.UP * 0.61), 16 + k + int(side))
+			else:
+				heliconia(m, sub(frame, Vector3.UP * 0.49), 0.78 + k * 0.12, 33 + k)
+		var tree := sub(xf, Vector3(side * 6.48, 0, -3.5))
+		if Themes.event_id() == "winter":
+			pine(m, tree, 1.93, 14 + int(side))
+		else:
+			palm(m, tree, 1.14, 14 + int(side))
+		# Cloth standards hang from the stair posts, well clear of the road.
+		var pole := sub(xf, Vector3(side * 2.66, 0, -1.65))
+		m.prism(pole, 0.09, 0.072, 4.65, 8, BARK)
+		m.box(sub(pole, Vector3(0, 4.43, 0)), Vector3(1.38, 0.09, 0.12), GOLD)
+		m.box(sub(pole, Vector3(0, 3.32, -0.1)), Vector3(1.09, 2.19, 0.05), Color("#BA1943"))
+		for y in [2.4, 2.58, 4.21]:
+			m.box(sub(pole, Vector3(0, y, -0.133)), Vector3(1.09, 0.071, 0.02), GOLD, false, false)
+		kin_decal(m, pole * Vector3(0, 3.43, -0.14), 0.36, Vector3.LEFT, Vector3.UP, FLAME_CORE)
 		# Inlaid stair rails and gold relief on the plaza facade.
 		for tier in 5:
 			var z := 0.96 + tier * 1.3
@@ -593,7 +690,8 @@ static func start_temple(m: Mesher, xf: Transform3D) -> void:
 		for i in 3:
 			var p := Vector3(side * (5.6 + i * 0.66), 0, -5.5 - i * 1.9)
 			fern(m, sub(xf, p), 1.5 + i * 0.35, i + 9)
-		ceiba(m, sub(xf, Vector3(side * 7.8, 0, -4.95)), 1.6, 12 + int(side))
+		if Themes.event_id() != "winter":
+			ceiba(m, sub(xf, Vector3(side * 7.8, 0, -4.95)), 1.6, 12 + int(side))
 		serpent_head(m, sub(xf, Vector3(side * 2.4, 0, -0.2)))
 		brazier(m, sub(xf, Vector3(side * 5.5, 0, -1.0)), int(side * 7))
 

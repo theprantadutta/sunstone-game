@@ -137,6 +137,81 @@ class DawnTrack:
 			draw_circle(Vector2(hx, y), 5.5, UiKit.GOLD if t >= f else UiKit.IVORY, true, -1, true)
 		UiKit.draw_kin(self, Vector2(xp, y), 16.0, 1.0, 3.0, false)
 
+## A handful of sparks curve toward the counter. Draw them together, under
+## the labels, with no hit boxes or per-pickup nodes. Scoring is immediate.
+class DropFlight extends Control:
+	const DURATION := 0.42
+	const LIMIT := 5
+	var target: Control
+	var _origins := PackedVector2Array()
+	var _ages := PackedFloat32Array()
+	var _next := 0
+	var _flash := 0.0
+
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		process_mode = Node.PROCESS_MODE_PAUSABLE
+		_origins.resize(LIMIT)
+		_ages.resize(LIMIT)
+		clear()
+
+	func clear() -> void:
+		_ages.fill(DURATION)
+		_flash = 0.0
+		set_process(false)
+		queue_redraw()
+
+	func launch(pos: Vector2) -> void:
+		_origins[_next] = get_global_transform_with_canvas().affine_inverse() * pos
+		_ages[_next] = 0.0
+		_next = (_next + 1) % LIMIT
+		set_process(true)
+
+	func _process(delta: float) -> void:
+		_flash = maxf(0.0, _flash - delta * 5.0)
+		var moving := false
+		for i in LIMIT:
+			if _ages[i] < DURATION:
+				_ages[i] += delta
+				if _ages[i] >= DURATION:
+					_flash = 1.0
+				moving = true
+		queue_redraw()
+		set_process(moving or _flash > 0.0)
+
+	func _draw() -> void:
+		if not target:
+			return
+		var end := target.position + target.size * 0.5
+		if _flash > 0.0:
+			draw_arc(end, 17.0 + 19.0 * (1.0 - _flash), 0.0, TAU, 24, Color(UiKit.GOLD, _flash), 3.0, true)
+		for i in LIMIT:
+			var t := _ages[i] / DURATION
+			if t >= 1.0:
+				continue
+			var start := _origins[i]
+			var bend := Vector2(size.x * 0.97, start.y - 68.0)
+			var p := start.bezier_interpolate(bend, Vector2(bend.x, end.y + 85.0), end, t)
+			for k in range(1, 6):
+				var u := maxf(0.0, t - k * 0.018)
+				var dot_pos := start.bezier_interpolate(bend, Vector2(bend.x, end.y + 85.0), end, u)
+				draw_circle(dot_pos, 7.0 - k, Color(UiKit.GOLD, 0.68 - k * 0.11))
+			var glow := 8.0 + 3.0 * sin(t * PI)
+			draw_circle(p, glow * 1.6, Color(Color.ORANGE, 0.22))
+			draw_circle(p, glow, UiKit.GOLD)
+			draw_line(p - Vector2.UP * glow, p + Vector2.UP * glow, UiKit.IVORY, 3.0, true)
+			draw_line(p - Vector2.RIGHT * glow, p + Vector2.RIGHT * glow, UiKit.IVORY, 3.0, true)
+			draw_circle(p, glow * 0.5, UiKit.IVORY)
+
+var _flights: DropFlight
+
+func clear_drop_effects() -> void:
+	if _flights:
+		_flights.clear()
+
+func collect_drop(screen_position: Vector2) -> void:
+	_flights.launch(screen_position)
+
 ## A short callout that names the House you just entered, then fades.
 class Banner:
 	extends Control
@@ -464,6 +539,9 @@ func _refresh_title() -> void:
 func _build_hud() -> void:
 	_hud = _layer()
 	_shade(_hud, false)
+	_flights = DropFlight.new()
+	_hud.add_child(_flights)
+	_flights.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_distance = UiKit.label("", UiKit.display_font(), 40, UiKit.IVORY, 6, UiKit.PLUM)
 	_hud.add_child(_distance)
 	_pin(_distance, TOP_LEFT, Rect2(28, _top, 240, 60))
@@ -476,6 +554,7 @@ func _build_hud() -> void:
 
 	var glyph := UiKit.DropGlyph.new(34)
 	_hud.add_child(glyph)
+	_flights.target = glyph
 	_pin(glyph, TOP_RIGHT, Rect2(-238, _top + 24, 34, 34))
 	_drops = UiKit.label("", UiKit.text_font(900), 30, UiKit.GOLD, 5, UiKit.PLUM)
 	_drops.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -541,6 +620,7 @@ func show_hud(day_name := "") -> void:
 	_day_tag.text = tr("Daily dusk: %s") % day_name if day_name != "" else ""
 	_day_tag.label_settings.font_size = 24
 	UiKit.fit(_day_tag, 300.0, 16)
+	_flights.clear()
 	_last_metres = -1
 	_last_drops = -1
 	_last_night = -1
