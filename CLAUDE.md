@@ -26,6 +26,27 @@ This repo is `sunstone-game`; its backend is the sibling repo `../sunstone-api`
 (`G:\Personal\MyProjects\Sunstone\`). The game is a clean break from any
 earlier project: no names, ids or assets carry over.
 
+## Character studio handoff
+
+The current art branch is `polish/character-studio`. The playable revision is
+`6d22d78`. With a clean tree, switch to `polish/quetzal` at `f30fa94` to see
+the previous design. Keep that branch intact. The [comparison image](docs/character-studio/character-comparison.png)
+and [gallery](docs/character-studio/index.html) show the same poses from both versions.
+
+- Read the [character notes](docs/character-studio/README.md) and
+  [Quetzal notes](docs/quetzal/README.md) before changing the art. Keep
+  expression uniforms per runner in `runner_model.gd` and cache geometry
+  independently. The eyes and mouth use `runner_face.gdshader`. Keep the
+  `token` in the torso cache key when editing gear in `runner_gear.gd`.
+- Run `godot --headless --script dev/check_motion.gd` for the 28 costume
+  combinations, expression isolation, creature states and movement tests.
+  Check camera-facing views and the rear silhouette in gameplay.
+- The owner has authorized a debug check on the Galaxy A24 and Tab A9.
+  Verify both installations against the new APK hash. Check the face shader,
+  frame pacing through the House of Bats, and the return to a normal launch.
+  Prior Dusk Run measurements apply only to the old build. Keep player data
+  and the previous QA APK intact. No release or store upload is requested.
+
 ## Layout
 
 ```
