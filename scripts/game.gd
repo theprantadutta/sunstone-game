@@ -23,10 +23,11 @@ const FLARE_CD := 0.45 ## seconds before the next flare
 const FLARE_R := 11.0 ## metres of light at the height of a flare...
 const FLARE_AHEAD := 8.0 ## ...centred this far down the road
 const GLOW := 2.1 ## the stone's own light, times the House's ember radius
-const LANE_EASE := 20.0 ## how fast he crosses to a new lane
+const LANE_RATE := 35.0 ## about 86% of a lane after 100 ms
+const JUMP_BUFFER := 0.115 ## seconds before a landing
 const JUMP_V := 8.0 ## m/s up: a 1.2 m, 0.6 s leap
 const GRAVITY := 26.0
-const DIVE_V := -18.0 ## swiping down in the air drops him like a stone
+const DIVE_V := -10.5 ## at most 105 ms to descend from the apex
 const SLIDE_T := 0.65
 const WALL_CLEAR := 0.5 ## feet higher than this clear a low wall
 const STUMBLE_LIGHT := 0.12 ## light lost when he clips something
@@ -160,6 +161,10 @@ var _touch_index := -1
 var _touch_from := Vector2.ZERO ## where the current swipe began
 var _touch_t0 := 0.0
 var _swiped := false
+var _tap_possible := false
+var _jump_queued := false
+var _lane_velocity := 0.0
+var _next_pulse := 0.0
 var _slide_queued := false
 
 ## Dev-only: `-- --autopilot` (or `files/autopilot` on a device) plays by itself.
@@ -385,6 +390,9 @@ func _reset_run() -> void:
 	_lane = 0
 	_lane_from = 0
 	_u = 0.0
+	_lane_velocity = 0.0
+	_jump_queued = false
+	_next_pulse = 0.0
 	_slide_t = 0.0
 	_slide_queued = false
 	_flare_t = 0.0
@@ -479,6 +487,11 @@ func _dash() -> void:
 	save.save_to_disk()
 	_dash_to = maxf(s, 0.0) + DASH_M
 	_head_start = 0.0
+	_jump_queued = false
+	_slide_queued = false
+	_jump_at = 0.0
+	_slide_hold = 0.0
+	_touch_index = -1
 	ui.hide_dash()
 	ui.flash_flare()
 	sfx.play(Sfx.FLARE)
@@ -506,6 +519,7 @@ func _pause() -> void:
 	if state != State.RUNNING:
 		return
 	state = State.PAUSED
+	_jump_queued = false
 	_touch_index = -1
 	Engine.time_scale = 1.0
 	get_tree().paused = true
@@ -568,6 +582,12 @@ func _second_wind(paid_by_ad := false) -> void:
 			break
 	_lane_from = _lane
 	_u = World.lane_u(_lane)
+	_lane_velocity = 0.0
+	_jump_queued = false
+	_slide_queued = false
+	_slide_hold = 0.0
+	_jump_at = 0.0
+	_touch_index = -1
 	x = world.point(s, _u).x
 	_slide_t = 0.0
 	_stumble_t = 99.0
@@ -754,6 +774,20 @@ func _process(delta: float) -> void:
 		_page_scaled = page
 		get_viewport().scaling_3d_scale = 0.5 if page else _render_scale
 
+func _step_lane(delta: float) -> void:
+	var target := World.lane_u(_lane)
+	var offset := _u - target
+	# An opposite swipe should change direction on the very next frame.
+	if offset * _lane_velocity > 0.0:
+		_lane_velocity = 0.0
+	var slope := _lane_velocity + LANE_RATE * offset
+	var decay := exp(-LANE_RATE * delta)
+	_u = target + (offset + slope * delta) * decay
+	_lane_velocity = (_lane_velocity - LANE_RATE * slope * delta) * decay
+	if absf(_u - target) < 0.0001:
+		_u = target
+		_lane_velocity = 0.0
+
 func _step_run(delta: float) -> void:
 	_run_time += delta
 	_intro_t = minf(_intro_t + delta / 1.1, 1.0)
@@ -806,37 +840,58 @@ func _step_run(delta: float) -> void:
 
 	# His lane, the leap and the slide.
 	var old_x := x
-	_u = lerpf(_u, World.lane_u(_lane), 1.0 - exp(-delta * LANE_EASE))
+	# Analytic critically damped lane response. Accelerate into the sidestep
+	# and settle without overshooting, even if a render frame is late.
+	if dashing:
+		_lane = 0
+		_lane_from = 0
+	_step_lane(delta)
 	x = world.point(s, _u).x
 	if dashing:
 		y = lerpf(y, DASH_Y, 1.0 - exp(-4.0 * delta))
 		vy = 0.0
-		_lane = 0
-		_lane_from = 0
 		_force_blaze = 1.0
 	elif _force_blaze == 1.0 and _head_start > 0.0:
 		_force_blaze = -1.0
 		vy = -0.01 # fall back to the road
-	if not dashing and (y > 0.0 or vy > 0.0 or vy < 0.0):
-		# Exact constant-acceleration step so a hitch doesn't shorten the leap.
-		y += (vy - 0.5 * GRAVITY * delta) * delta
-		vy -= GRAVITY * delta
-		if y <= 0.0:
+	var sliding := _slide_t > 0.0
+	_slide_t = maxf(_slide_t - delta, 0.0)
+	if not dashing and (y > 0.0 or vy != 0.0):
+		# Carry any unused part of the landing frame into the next action.
+		var next_y := y + (vy - 0.5 * GRAVITY * delta) * delta
+		if next_y > 0.0:
+			y = next_y
+			vy -= GRAVITY * delta
+		else:
+			var impact := (vy + sqrt(vy * vy + 2.0 * GRAVITY * y)) / GRAVITY
+			var leftover := clampf(delta - impact, 0.0, delta)
 			y = 0.0
 			vy = 0.0
-			runner.land()
-			if _slide_queued:
-				_slide_queued = false
-				_slide()
-	_slide_t = maxf(_slide_t - delta, 0.0)
-	if _slide_hold > 0.0 and s < _slide_hold:
-		_slide_t = maxf(_slide_t, 0.15)
-	if _jump_at > 0.0 and s >= _jump_at:
-		_jump_at = 0.0
+			if _jump_queued:
+				_jump_queued = false
+				_jump()
+				if vy > 0.0:
+					y = (vy - 0.5 * GRAVITY * leftover) * leftover
+					vy -= GRAVITY * leftover
+			else:
+				if _slide_queued:
+					_slide()
+					_slide_queued = false
+					_slide_t = maxf(_slide_t - leftover, 0.0)
+				else:
+					runner.land()
+	# A slide expiring just as a beam arrives should clear its back edge.
+	if sliding and _slide_t == 0.0 and _slide_hold <= s:
+		var beam := world.occupant(s, _lane, 0.6)
+		if beam.get("kind") == "lintel":
+			_slide_hold = float(beam.s) + float(World.DANGER.lintel.depth) * 0.5 + 0.3
+	if _slide_hold > 0.0 and s < _slide_hold and not _slide_queued:
+		_slide_t = maxf(_slide_t, minf(0.15, (_slide_hold - s) / maxf(speed, 1.0)))
+	if _jump_at > 0.0 and s >= _jump_at and _dash_to <= 0.0 and y <= 0.0 and vy == 0.0:
 		_jump()
 	_stumble_t += delta
 	_x_vel = (x - old_x) / maxf(delta, 0.0001)
-	_x_vel_s = lerpf(_x_vel_s, _x_vel, 1.0 - exp(-8.0 * delta))
+	_x_vel_s = lerpf(_x_vel_s, _x_vel, 1.0 - exp(-16.0 * delta))
 
 	_check_houses(at, h)
 	_shield_t = maxf(_shield_t - delta, 0.0)
@@ -867,20 +922,22 @@ func _step_run(delta: float) -> void:
 	elif _run_time > 12.0:
 		_hint("flare", tr("Tap to flare: the light reaches far ahead, but it costs light"), false, UiKit.HintStrip.TAP)
 
-	if y > 0.02:
+	if _slide_queued:
+		runner.pose = RunnerModel.Pose.SLIDE
+	elif y > 0.02:
 		runner.pose = RunnerModel.Pose.JUMP
 	elif _slide_t > 0.0:
 		runner.pose = RunnerModel.Pose.SLIDE
 	else:
 		runner.pose = RunnerModel.Pose.RUN
-	runner.raise = blaze if _slide_t <= 0.0 else 0.0
+	runner.raise = blaze if runner.pose != RunnerModel.Pose.SLIDE else 0.0
 	runner.animate(delta, speed, vy)
 	_place_runner(delta)
 	_update_camera(delta)
 	_push_codex()
 	ui.set_run_numbers(int(distance), coins)
 	ui.set_night(at.n, h.name, at.t, at.dawn)
-	ui.set_light(light, 1.0 - amb / AMB_FULL, minf(_nearest_jaguar(), _pack + 1.0))
+	ui.set_light(light, 1.0 - amb / AMB_FULL, minf(_nearest_jaguar(), _pack + 1.0), _flare_cd / FLARE_CD)
 
 ## Entering a House, or dawn: a banner, a sound, and on the first nights a hint.
 func _check_houses(at: Dictionary, h: Dictionary) -> void:
@@ -1047,17 +1104,20 @@ func _check_hazards() -> bool:
 			if head_on and gap < 0.8:
 				_die(CAUSES[o.kind])
 				return true
-			if _stumble():
+			if _stumble(o.lane):
 				return true
 	return false
 
 ## Clipped something: thrown back to the lane he came from, light knocked out
 ## of the stone. Twice in a short while and the dark has him. Returns true when
 ## that ended the run.
-func _stumble() -> bool:
+func _stumble(blocked_lane: int) -> bool:
 	_stumbles += 1
 	_combo = 0
-	_lane = _lane_from
+	# Bounce out of an occupied destination. If we were already dodging
+	# away from this obstacle, keep going toward the clear lane.
+	if _lane == blocked_lane:
+		_lane = _lane_from
 	_shake = 0.35
 	sfx.play(Sfx.STUMBLE)
 	sfx.vibrate(save, 50)
@@ -1248,7 +1308,7 @@ func _step_jaguars(delta: float, _h: Dictionary, _at: Dictionary) -> void:
 			else:
 				_die("Caught by a jaguar in the dark", false, true)
 			return
-		if _stumble():
+		if _stumble(j.lane):
 			return
 
 ## The pack behind him: out of sight while the stone burns bright, closer as
@@ -1622,35 +1682,35 @@ func _place_halo(_delta: float) -> void:
 	_halo.scale = Vector3.ONE * size
 	_shadow.visible = not _fell and (y <= 0.0 or not world.in_pit(x, -s))
 	_shadow.position = Vector3(x, 0.022, -s)
-	_shadow.scale = Vector3(0.65, 1.0, 0.54) * (1.0 - clampf(y * 0.3, 0.0, 0.7))
+	_shadow.scale = Vector3(0.65, 1.0, 0.54 + 0.28 * runner.slide_weight) * (1.0 - clampf(y * 0.3, 0.0, 0.7))
 
 # --------------------------------------------------------------- input ---
 
 ## Any touch or key on the title before the first run starts by itself
 ## (opening a page, the shop, Settings...) leaves the player there.
+## The HUD gets first refusal on a press. Once a run owns a finger, track
+## it in _input so an up or cancellation over the pause button cannot stick.
 func _input(event: InputEvent) -> void:
-	if _first_run_armed and event.is_pressed() and not event.is_echo() 			and (event is InputEventScreenTouch or event is InputEventMouseButton or event is InputEventKey):
+	if _first_run_armed and event.is_pressed() and not event.is_echo() \
+			and (event is InputEventScreenTouch or event is InputEventMouseButton or event is InputEventKey):
 		_first_run_armed = false
+	if state != State.RUNNING or _touch_index < 0:
+		return
+	if event is InputEventScreenDrag and event.index == _touch_index:
+		_track_swipe(event.position, false)
+	elif event is InputEventScreenTouch and event.index == _touch_index and not event.pressed:
+		_touch_index = -1
+		if not event.canceled:
+			_track_swipe(event.position, true)
 
-## One thumb: a swipe is a move (one per touch), a short touch that didn't
-## swipe is a flare.
 func _unhandled_input(event: InputEvent) -> void:
-	if event is InputEventScreenTouch:
-		if event.pressed:
-			if _touch_index == -1:
-				_touch_index = event.index
-				_touch_from = event.position
-				_touch_t0 = Time.get_ticks_msec() / 1000.0
-				_swiped = false
-		elif event.index == _touch_index:
-			_touch_index = -1
-			if not _swiped:
-				_track_swipe(event.position)
-			if not _swiped and Time.get_ticks_msec() / 1000.0 - _touch_t0 < TAP_MAX_T:
-				_flare()
-	elif event is InputEventScreenDrag:
-		if event.index == _touch_index and not _swiped:
-			_track_swipe(event.position)
+	if state == State.RUNNING and _dash_to <= 0.0 and event is InputEventScreenTouch and event.pressed:
+		if _touch_index == -1 and not event.canceled:
+			_touch_index = event.index
+			_touch_from = event.position
+			_touch_t0 = Time.get_ticks_msec() * 0.001
+			_swiped = false
+			_tap_possible = true
 	elif event is InputEventKey and event.pressed and not event.echo:
 		match event.keycode:
 			KEY_LEFT, KEY_A:
@@ -1666,10 +1726,29 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_ESCAPE, KEY_P:
 				_pause()
 
-func _track_swipe(pos: Vector2) -> void:
+## Commit one direction per contact. Let an ambiguous diagonal develop
+## before locking its axis. A deliberate drag that falls short is never a tap.
+func _track_swipe(pos: Vector2, released: bool) -> void:
+	if _swiped:
+		return
 	var d := pos - _touch_from
-	var vp := get_viewport().get_visible_rect().size
-	if d.length() < SWIPE_MIN[clampi(save.swipe, 0, 2)] * minf(vp.x, vp.y):
+	var size := get_viewport().get_visible_rect().size
+	var width := minf(size.x, size.y)
+	var elapsed := Time.get_ticks_msec() * 0.001 - _touch_t0
+	if d.length_squared() > pow(width * 0.021, 2):
+		_tap_possible = false
+	var threshold: float = SWIPE_MIN[clampi(save.swipe, 0, 2)] * width
+	var along := maxf(absf(d.x), absf(d.y))
+	var across := minf(absf(d.x), absf(d.y))
+	# Accept a short, fast flick on release, without lowering the threshold
+	# for a resting thumb or a long, slow drag.
+	if released and elapsed <= 0.105 and along >= across * 1.4:
+		threshold *= 0.74
+	if along < threshold:
+		if released and _tap_possible and elapsed < TAP_MAX_T:
+			_flare()
+		return
+	if not released and along < across * 1.18 and along < threshold * 1.5:
 		return
 	_swiped = true
 	if absf(d.x) > absf(d.y):
@@ -1679,23 +1758,39 @@ func _track_swipe(pos: Vector2) -> void:
 	else:
 		_slide()
 
+func _confirm_move(direction: Vector2, pulse_ms: int, blocked := false) -> void:
+	if _autopilot or _shots or _tour or _video:
+		return
+	ui.show_move(_lane, direction, blocked)
+	if save.vibration and _run_time >= _next_pulse:
+		_next_pulse = _run_time + 0.075
+		sfx.vibrate(save, pulse_ms)
+
 func _move(dir: int) -> void:
-	if state != State.RUNNING:
+	if state != State.RUNNING or _dash_to > 0.0:
 		return
 	var to := clampi(_lane + dir, -1, 1)
 	if to == _lane:
-		# Against the curb: a bump, nothing more.
-		_shake = maxf(_shake, 0.12)
+		_confirm_move(Vector2(signi(dir), 0), 20, true)
 		return
 	_lane_from = _lane
 	_lane = to
+	_confirm_move(Vector2(signi(dir), 0), 9)
 	_act_t = _run_time
 	sfx.play(Sfx.LANE)
 	_learn("swipe")
 	_learn("dodge")
 
 func _jump() -> void:
-	if state != State.RUNNING or y > 0.0 or vy > 0.0:
+	if state != State.RUNNING or _dash_to > 0.0:
+		return
+	if y > 0.0 or vy > 0.0:
+		# A late up swipe survives touchdown. Never grant an extra jump
+		# at the apex, and let a deliberate downward dive take priority.
+		if vy < 0.0 and not _slide_queued and not _autopilot:
+			var remaining := (vy + sqrt(vy * vy + 2.0 * GRAVITY * y)) / GRAVITY
+			if remaining <= JUMP_BUFFER:
+				_jump_queued = true
 		return
 	# Being taught to jump and swiped early: the leap waits for the moment
 	# that clears it, so doing as told always works.
@@ -1703,9 +1798,13 @@ func _jump() -> void:
 		var best := speed * 0.22 + 0.4
 		if _coach_s - s > best + 0.6:
 			_jump_at = _coach_s - best
+			_confirm_move(Vector2.UP, 12)
 			_learn("jump")
 			return
+	if _jump_at <= 0.0:
+		_confirm_move(Vector2.UP, 12)
 	_jump_at = 0.0
+	_jump_queued = false
 	_slide_hold = 0.0
 	_slide_t = 0.0
 	_slide_queued = false
@@ -1717,8 +1816,16 @@ func _jump() -> void:
 
 ## On the ground: a slide. In the air: dive back down and slide on landing.
 func _slide() -> void:
-	if state != State.RUNNING:
+	if state != State.RUNNING or _dash_to > 0.0:
 		return
+	_jump_queued = false
+	_jump_at = 0.0
+	# A down swipe in midair ends coaching immediately. Remember the
+	# beam before _learn clears the cue so the landing still gets the hold.
+	if _coach == "slide":
+		_slide_hold = _coach_s + 1.2
+	if not _slide_queued:
+		_confirm_move(Vector2.DOWN, 14)
 	if y > 0.0 or vy > 0.0:
 		vy = minf(vy, DIVE_V)
 		_slide_queued = true
@@ -1729,16 +1836,12 @@ func _slide() -> void:
 		sfx.play(Sfx.SLIDE)
 	_slide_t = SLIDE_T
 	_act_t = _run_time
-	# Being taught to slide: stay down until the lintel is behind him, however
-	# early the swipe came.
-	if _coach == "slide":
-		_slide_hold = _coach_s + 1.2
 	_learn("slide")
 
 ## A tap: the Sunstone flares, throwing its light far down the road. It costs
 ## light, so with too little left it only fizzles.
 func _flare() -> void:
-	if state != State.RUNNING or _flare_cd > 0.0:
+	if state != State.RUNNING or _dash_to > 0.0 or _flare_cd > 0.0:
 		return
 	_flare_cd = FLARE_CD
 	if light <= FLARE_COST + 0.03 and not _invincible:
@@ -1748,6 +1851,7 @@ func _flare() -> void:
 	light = maxf(light - FLARE_COST, 0.02)
 	_flare_t = FLARE_TIME
 	_run_flares += 1
+	_confirm_move(Vector2.ZERO, 23)
 	sfx.play(Sfx.FLARE)
 	_learn("flare")
 
@@ -1798,8 +1902,8 @@ func _place_runner(delta := -1.0) -> void:
 		_yaw = target_yaw
 		_lean = target_lean
 	else:
-		_yaw = lerp_angle(_yaw, target_yaw, 1.0 - exp(-7.0 * delta))
-		_lean = lerpf(_lean, target_lean, 1.0 - exp(-6.0 * delta))
+		_yaw = lerp_angle(_yaw, target_yaw, 1.0 - exp(-12.0 * delta))
+		_lean = lerpf(_lean, target_lean, 1.0 - exp(-13.0 * delta))
 	runner.rotation = Vector3(0.0, _yaw, _lean)
 
 # --------------------------------------------------------------- camera ---
@@ -1814,11 +1918,16 @@ func _chase(delta: float) -> Array:
 	var ease := 1.0 if delta < 0.0 else 1.0 - exp(-5.0 * delta)
 	# A double swipe or a fast bend can outrun a plain follow spring.
 	# Keep some room on screen outside the runner even at maximum speed.
-	_cam_x = clampf(lerpf(_cam_x, want, ease), x - 2.05, x + 2.05)
+	_cam_x = lerpf(_cam_x, want, ease)
+	# Ease into the framing limit on double swipes.
+	var gap := _cam_x - x
+	var framed := _cam_x
+	if absf(gap) > 1.45:
+		framed = x + signf(gap) * (1.45 + 0.60 * tanh((absf(gap) - 1.45) / 0.60))
 	_cam_turn = lerpf(_cam_turn, turn, ease)
 	_cam_lift = lerpf(_cam_lift, lift, ease)
 	# Pivot about the runner so steering into a bend never pushes him to the edge.
-	var base := Vector3(_cam_x, _cam_lift, -s)
+	var base := Vector3(framed, _cam_lift, -s)
 	var turn_offset := _cam_turn * CAM_BACK / CAM_AHEAD
 	return [base + Vector3(-turn_offset, CAM_UP, CAM_BACK), base + Vector3(_cam_turn, 0, -CAM_AHEAD)]
 

@@ -60,6 +60,10 @@ var _hold_up := 0.0 # idle: the Sunstone raised overhead
 var _last_pose := Pose.IDLE
 var _since_change := 1.0
 var _pose_now := PackedFloat32Array()
+var _pose_from := PackedFloat32Array()
+var _blend_time := 0.0
+var _lead_left := true
+var slide_weight := 0.0
 var _squash := 0.0
 var _blink_t := 2.0
 var _look_t := 0.0
@@ -550,44 +554,64 @@ func animate(delta: float, run_speed: float, vertical_speed := 0.0) -> void:
 	_flight = clampf(vertical_speed / 8.0, -1.0, 1.0)
 	_wind = lerpf(_wind, clampf(run_speed / 10.0, 0.0, 1.0), 1.0 - exp(-9.0 * delta))
 	if pose != _last_pose:
-		_last_pose = pose
+		_pose_from = _pose_now.duplicate()
 		_since_change = 0.0
+		if pose == Pose.JUMP:
+			_lead_left = sin(_phase) >= 0.0
+			_squash = 0.0
+			_blend_time = 0.09
+		elif pose == Pose.SLIDE:
+			_squash = 0.0
+			_blend_time = 0.105
+		elif pose == Pose.RUN and _last_pose in [Pose.SLIDE, Pose.JUMP]:
+			# Resume on the landing foot, independent of time spent airborne.
+			_phase = 0.55 if _lead_left else PI + 0.55
+			_blend_time = 0.155 if _last_pose == Pose.SLIDE else 0.11
+		else:
+			_blend_time = 0.12
+		_last_pose = pose
 	_since_change += delta
-	var t := _target(delta, run_speed)
-	var k := lerpf(1.0 - exp(-22.0 * delta), 1.0, smoothstep(0.08, 0.28, _since_change))
-	if _pose_now.is_empty():
-		_pose_now = t
-	else:
-		for i in t.size():
-			_pose_now[i] = lerpf(_pose_now[i], t[i], k)
+	_pose_now = _target(delta, run_speed)
+	if _since_change < _blend_time and not _pose_from.is_empty():
+		var k := smoothstep(0.0, _blend_time, _since_change)
+		for i in _pose_now.size():
+			_pose_now[i] = lerpf(_pose_from[i], _pose_now[i], k)
 	_apply(_pose_now)
+	slide_weight = smoothstep(0.32, 1.26, -_torso.rotation.x)
 	# Blazing: the Sunstone held high over his head, whatever his legs do.
-	if raise > 0.001 and pose != Pose.FALL:
-		_sh_r.rotation.x = lerpf(_sh_r.rotation.x, 2.95, raise)
-		_el_r.rotation.x = lerpf(_el_r.rotation.x, 0.12, raise)
-		_torso.rotation.z = lerpf(0.0, -0.08, raise)
+	var lift := raise * (1.0 - slide_weight)
+	if lift > 0.001 and pose != Pose.FALL:
+		_sh_r.rotation.x = lerpf(_sh_r.rotation.x, 2.95, lift)
+		_el_r.rotation.x = lerpf(_el_r.rotation.x, 0.12, lift)
+		_torso.rotation.z = lerpf(0.0, -0.08, lift)
 	# Open the carrying arm out around the hat, keeping the stone clear of the face.
 	_sh_r.rotation.z = 0.12 + 0.59 * smoothstep(1.6, 2.85, _sh_r.rotation.x)
 	_sh_l.rotation.z = -0.12 - 0.16 * (1.0 - _wind)
+	_sh_l.rotation.z -= 0.56 * slide_weight
+	_sh_r.rotation.z += 0.47 * slide_weight
 	if _squash > 0.0:
 		_squash = maxf(_squash - delta * 6.0, 0.0)
-		var dip := sin(_squash * PI) * 0.09
+		var dip := sin(_squash * PI) * 0.062
 		_body.position.y -= dip
 		_knees -= Vector2.ONE * dip * 3.0
 		_hips += Vector2.ONE * dip * 1.5
 	# Feet roll through toe-off, then level out before the next footfall.
 	# The same ankle control keeps idle breathing from lifting the soles.
 	var stance := 0.1 * (1.0 - _wind) if pose == Pose.IDLE else 0.0
-	var ground := pose == Pose.RUN or pose == Pose.IDLE
+	stance += 0.115 * slide_weight
+	var ground := pose in [Pose.RUN, Pose.IDLE, Pose.SLIDE]
 	for i in 2:
 		var shin := _hips[i] + _knees[i]
 		var roll := clampf(shin * 0.58, -1.05, 0.26)
+		roll = lerpf(roll, -0.06, slide_weight)
 		_rig.bend(i, _hips[i], _knees[i], roll - shin if pose != Pose.FALL else 0.0, stance)
 		if ground:
 			var reach := 0.02 + 0.27 * cos(stance) * (cos(_hips[i]) + cos(shin))
 			var sole := 0.069 * cos(roll) + maxf(0.0, -sin(roll) * 0.17)
 			_body.position.y = maxf(_body.position.y, reach + sole)
 	var pitch := lerpf(1.08, 0.24, _wind) + 0.12 * sin(_look_t * 12.0) * _wind + _flight * 0.25
+	# Keep the scarf streaming behind the shoulders as the chest folds.
+	pitch = lerpf(pitch, -_torso.rotation.x + 0.21, slide_weight)
 	var yaw := sin(_look_t * 6.3) * 0.16 - _torso.rotation.y
 	_rig.stream(_torso.transform, pitch, yaw, _wind, _look_t)
 	# Shut the lids over the iris, then ease them open. All four runners
@@ -607,7 +631,7 @@ func animate(delta: float, run_speed: float, vertical_speed := 0.0) -> void:
 	if pose == Pose.IDLE:
 		_head.rotation = Vector3(-0.06 + sin(_look_t * 0.7) * 0.05, sin(_look_t * 0.65) * 0.21 - 0.095, sin(_look_t * 0.6) * 0.05)
 	else:
-		_head.rotation = Vector3(0.08 if pose == Pose.RUN else 0.0, -_torso.rotation.y * 0.8, 0.0)
+		_head.rotation = Vector3(lerpf(0.08, 0.21, slide_weight), -_torso.rotation.y * 0.8, -0.09 * slide_weight)
 
 ## The pose this frame wants, as [hip l, hip r, knee l, knee r, shoulder l,
 ## shoulder r, elbow l, elbow r, body y, body pitch, torso pitch, torso twist].
@@ -635,16 +659,28 @@ func _target(delta: float, run_speed: float) -> PackedFloat32Array:
 				-s * 0.83 - 0.16, s * 0.83 - 0.16, 1.27 - 0.16 * c, 1.27 + 0.16 * c,
 				0.94 + s * s * 0.13, 0.0, -0.22, s * 0.16])
 		Pose.JUMP:
+			# Opposite arm and knee drive together. Tuck both boots over
+			# the obstacle, then open the lead knee to meet the road.
 			var tuck := 1.0 - _flight * _flight
-			var reach := smoothstep(-0.1, 0.92, -_flight)
-			return PackedFloat32Array([0.88 + 0.42 * tuck - 0.44 * reach, 0.22 + 0.48 * tuck,
-				0.96 + tuck - 0.63 * reach, 1.68 - 0.96 * reach,
-				1.25 + 0.82 * tuck - 1.52 * reach, 1.63 + 0.65 * tuck - 0.86 * reach,
-				0.61, 0.53, 0.98, 0.0, -0.19 - 0.18 * tuck, 0.19 * _flight])
+			var reach := smoothstep(0.1, 0.96, -_flight)
+			var lead := 1.04 + 0.38 * tuck - 0.72 * reach
+			var trail := -0.34 + 0.86 * tuck + 0.21 * reach
+			var knee := 1.10 + 0.48 * tuck - 0.78 * reach
+			var heel := 1.31 + 0.56 * tuck - 0.65 * reach
+			var drive := 1.04 + 0.28 * tuck - 0.83 * reach
+			var back := -0.94 + 0.49 * reach
+			var turn := 1.0 if _lead_left else -1.0
+			return PackedFloat32Array([lead if _lead_left else trail, trail if _lead_left else lead,
+				knee if _lead_left else heel, heel if _lead_left else knee,
+				back if _lead_left else drive, drive if _lead_left else back,
+				1.02, 1.08, 0.995, 0.0, -0.18 - 0.14 * tuck, turn * (0.19 - 0.13 * reach)])
 		Pose.SLIDE:
-			return PackedFloat32Array([0.5, 0.25, 0.2, 0.6,
-				-0.7, 1.1, 0.4, 0.9,
-				0.42, 1.0, 0.0, 0.0])
+			# Knees lead, heels trail behind. The supporting arm skims the
+			# road and the other protects the stone. Keep the pelvis upright.
+			var settle := smoothstep(0.09, 0.25, _since_change)
+			return PackedFloat32Array([1.04, 1.15, 2.59, 2.62,
+				0.26, 0.01, 0.41, 0.27, 0.44 - 0.048 * settle, 0.0,
+				-1.32 + 0.035 * settle, -0.16 + 0.06 * settle])
 		_: # FALL
 			_fall_t += delta
 			return PackedFloat32Array([0.4, -0.3, 0.6, 0.9,

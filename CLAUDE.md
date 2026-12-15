@@ -26,9 +26,28 @@ This repo is `sunstone-game`; its backend is the sibling repo `../sunstone-api`
 (`G:\Personal\MyProjects\Sunstone\`). The game is a clean break from any
 earlier project: no names, ids or assets carry over.
 
+## Runner controls and Android verification
+
+The latest branch is `polish/runner-controls`, based on `polish/character-studio`
+at `3e0dd0d`. The [controls handoff](docs/runner-controls/README.md) includes
+a gameplay clip, Android screenshots, installed package hashes and timing logs.
+Keep the previous branch for rollback. The latest local QA APK is `build/stride.apk`.
+
+- Gestures, buffered jumps, side clips and beam clearance live in `scripts/game.gd`.
+  Record the tutorial beam before clearing its hint on a midair down swipe.
+  Jump and slide poses in `runner_model.gd` blend from the current stride.
+  The lane cue in `game_ui.gd` ignores pointer events. The flare cooldown
+  ring is part of the SunMeter in `ui_kit.gd`.
+- Keep `dev/check_motion.gd` green. It covers reversals and slide clearance
+  at four update rates, touch ownership, canceled inputs and the dash landing.
+- The A24 and Tab A9 ran the same build and returned to normal title screens.
+  The A24 still dipped to 44–49 fps around 450–473 m in the staged route.
+  Compare a continuous run through that section before changing render quality.
+  The debug tour resets the world between Houses.
+
 ## Character studio handoff
 
-The current art branch is `polish/character-studio`. The playable revision is
+The earlier art branch is `polish/character-studio`. The playable revision is
 `6d22d78`. With a clean tree, switch to `polish/quetzal` at `f30fa94` to see
 the previous design. Keep that branch intact. The [comparison image](docs/character-studio/character-comparison.png)
 and [gallery](docs/character-studio/index.html) show the same poses from both versions.
@@ -41,11 +60,7 @@ and [gallery](docs/character-studio/index.html) show the same poses from both ve
 - Run `godot --headless --script dev/check_motion.gd` for the 28 costume
   combinations, expression isolation, creature states and movement tests.
   Check camera-facing views and the rear silhouette in gameplay.
-- The owner has authorized a debug check on the Galaxy A24 and Tab A9.
-  Verify both installations against the new APK hash. Check the face shader,
-  frame pacing through the House of Bats, and the return to a normal launch.
-  Prior Dusk Run measurements apply only to the old build. Keep player data
-  and the previous QA APK intact. No release or store upload is requested.
+- Android verification for the subsequent controls build is recorded above.
 
 ## Layout
 

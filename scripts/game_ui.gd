@@ -40,6 +40,7 @@ var _title: Control
 var _wordmark: UiKit.Wordmark
 var _best: UiKit.ScoreChip
 var _hud: Control
+var _move_cue: MoveCue
 var _distance: Label ## "Night 2"
 var _house: Label
 var _metres: Label
@@ -534,11 +535,82 @@ func _refresh_title() -> void:
 	var today := MayaCalendar.today_utc()
 	_menu_icons["Daily dusk"].badge = _save.daily_best(today) < 0
 
+## A short acknowledgement near the thumb, below the playing field.
+## Use the three lane marks as a frame of reference for every move.
+class MoveCue:
+	extends Control
+	var lane := 0
+	var direction := Vector2.ZERO
+	var blocked := false
+	var age := 0.0
+	const DURATION := 0.42
+
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		hide()
+		set_process(false)
+
+	func pulse(target: int, move: Vector2, at_edge: bool) -> void:
+		lane = target
+		direction = move
+		blocked = at_edge
+		age = 0.0
+		modulate.a = 1.0
+		show()
+		set_process(true)
+		queue_redraw()
+
+	func clear() -> void:
+		hide()
+		set_process(false)
+
+	func _process(delta: float) -> void:
+		age += delta
+		if age >= DURATION:
+			clear()
+			return
+		modulate.a = 1.0 - smoothstep(0.21, DURATION, age)
+		if age < 0.2:
+			queue_redraw()
+
+	func _draw() -> void:
+		var center := size * 0.5
+		var accent := Color("#FF8666") if blocked else UiKit.JADE
+		var kick := 1.0 - smoothstep(0.0, 0.14, age)
+		var left := center + Vector2.LEFT * 52.0
+		var right := center + Vector2.RIGHT * 52.0
+		var plate := PackedVector2Array()
+		for i in 13:
+			plate.append(right + Vector2.UP.rotated(i * PI / 12.0) * 27.0)
+		for i in 13:
+			plate.append(left + Vector2.DOWN.rotated(i * PI / 12.0) * 27.0)
+		draw_colored_polygon(plate, UiKit.PLUM)
+		for i in [-1, 0, 1]:
+			var p: Vector2 = center + Vector2.RIGHT * (48.0 * i)
+			if i != lane:
+				draw_circle(p, 5, UiKit.IVORY, true, -1, true)
+				continue
+			draw_circle(p, 20 + kick * 3, accent if direction != Vector2.ZERO else UiKit.GOLD, true, -1, true)
+			if direction == Vector2.ZERO:
+				UiKit.draw_kin(self, p, 13, 1.0, 2.0)
+			elif blocked:
+				var edge := p + direction * 8.0
+				draw_line(edge + Vector2.UP * 10, edge + Vector2.DOWN * 10, UiKit.PLUM, 4, true)
+				draw_line(p - direction * 10.0, p + direction * 3.0, UiKit.PLUM, 4, true)
+			else:
+				var wing := direction.orthogonal() * 9.0
+				var tip := p + direction * (7.0 - kick * 5.0)
+				var base := tip - direction * 10.0
+				draw_polyline(PackedVector2Array([base + wing, tip, base - wing]), UiKit.PLUM, 5, true)
+
 # ------------------------------------------------------------------ hud ---
 
 func _build_hud() -> void:
 	_hud = _layer()
 	_shade(_hud, false)
+	_move_cue = MoveCue.new()
+	_hud.add_child(_move_cue)
+	_pin(_move_cue, BOTTOM_CENTER, Rect2(-90, -103, 180, 68))
 	_flights = DropFlight.new()
 	_hud.add_child(_flights)
 	_flights.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -623,9 +695,13 @@ func show_hud(day_name := "") -> void:
 	_flights.clear()
 	_last_metres = -1
 	_last_drops = -1
+	_move_cue.clear()
 	_last_night = -1
 	_last_house = ""
 	_hud.visible = true
+
+func show_move(lane: int, direction: Vector2, blocked: bool) -> void:
+	_move_cue.pulse(lane, direction, blocked)
 
 func set_run_numbers(metres: int, drop_count: int) -> void:
 	if metres != _last_metres:
@@ -763,7 +839,8 @@ func show_banner(title: String, sub: String) -> void:
 func set_flare_cost(value: float) -> void:
 	_meter.cost = value
 
-func set_light(value: float, night: float, chaser_gap: float) -> void:
+func set_light(value: float, night: float, chaser_gap: float, cooldown := 0.0) -> void:
+	_meter.cooldown = cooldown
 	_meter.light = value
 	_meter.night = night
 	_meter.gap = chaser_gap

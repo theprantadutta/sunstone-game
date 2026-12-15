@@ -972,6 +972,7 @@ class SunMeter:
 	var light := 1.0
 	var night := 0.0
 	var gap := 24.0
+	var cooldown := 0.0
 	var cost := 0.0 ## light a flare needs: a cinnabar dot marks it on the ring
 	var _t := 0.0
 
@@ -986,7 +987,7 @@ class SunMeter:
 			return
 		_t += delta
 		var count := ceili(light * 20.0 - 0.001)
-		var animated := light < 0.72 or gap < 14.0
+		var animated := light < 0.72 or gap < 14.0 or cooldown > 0.0
 		if animated or _was_animated or count != _last_count:
 			_last_count = count
 			_was_animated = animated
@@ -1000,6 +1001,8 @@ class SunMeter:
 		var r := 36.0
 		draw_circle(c, 62, Color(UiKit.PLUM, 0.92), true, -1, true)
 		draw_arc(c, 62, 0, TAU, 64, Color(UiKit.IVORY, 0.55), 2, true)
+		if cooldown > 0.0:
+			draw_arc(c, 62, -PI / 2, TAU * cooldown - PI / 2, 48, UiKit.JADE, 5, true)
 		var lit := ceili(light * 20.0 - 0.001)
 		for k in 20:
 			var ang := TAU * k / 20.0 - PI / 2.0

@@ -71,7 +71,7 @@ class TestRun:
 		for i in roundi(hz * 0.2):
 			_process(dt)
 		print("%d Hz, lane at 100 ms %.5f m, jump at 300 ms %.5f m" % [hz, offset, y])
-		if absf(offset - 2.16166) > 0.001 or absf(y - 1.23) > 0.001:
+		if absf(offset - 2.16028) > 0.001 or absf(y - 1.23) > 0.001:
 			return false
 		_slide()
 		for i in roundi(hz * 0.2):
@@ -82,6 +82,168 @@ class TestRun:
 		for i in roundi(hz * 0.2):
 			_process(dt)
 		return absf(blaze - 0.93144) < 0.001
+
+	func contact(pressed: bool, pos: Vector2, canceled := false, finger := 0) -> void:
+		var event := InputEventScreenTouch.new()
+		event.pressed = pressed
+		event.index = finger
+		event.position = pos
+		event.canceled = canceled
+		if pressed:
+			_unhandled_input(event)
+		else:
+			_input(event)
+
+	func drag(pos: Vector2) -> void:
+		var event := InputEventScreenDrag.new()
+		event.position = pos
+		_input(event)
+
+	func check_gestures() -> bool:
+		_go_title()
+		_start_run()
+		var size := get_viewport().get_visible_rect().size
+		var width := minf(size.x, size.y)
+		var p := size * 0.5
+		save.swipe = 1
+		contact(true, p)
+		contact(false, p, true)
+		contact(true, p)
+		drag(p + Vector2.RIGHT * width * 0.03)
+		contact(false, p)
+		contact(true, p)
+		_touch_t0 -= 0.4
+		contact(false, p)
+		if _run_flares != 0 or _lane != 0:
+			return false
+		# A diagonal resolves to the eventual rightward direction once.
+		contact(true, p)
+		drag(p + Vector2(0.051, -0.05) * width)
+		if _swiped:
+			return false
+		drag(p + Vector2(0.09, -0.05) * width)
+		contact(true, p, false, 1)
+		contact(false, p, false, 1)
+		contact(false, p - Vector2.RIGHT * width * 0.2)
+		if _lane != 1 or _jumps or _run_flares:
+			return false
+		# Firm rejects the same short flick that normal accepts.
+		for level in [2, 1]:
+			save.swipe = level
+			contact(true, p)
+			contact(false, p - Vector2.RIGHT * width * 0.039)
+			if _lane != level - 1 or _run_flares:
+				return false
+		contact(true, p)
+		_pause()
+		_resume()
+		contact(false, p)
+		if _run_flares != 0:
+			return false
+		contact(true, p)
+		contact(false, p)
+		contact(true, p)
+		contact(false, p)
+		if _run_flares != 1:
+			return false
+		# Show a blocked curb without moving the camera or spending light.
+		_shots = false
+		save.vibration = false
+		_move(1)
+		_move(1)
+		var cue_ok := ui._move_cue.visible and ui._move_cue.blocked and _next_pulse == 0.0 and _shake == 0.0
+		_shots = true
+		return cue_ok and _lane == 1
+
+	func check_reversals(hz: int) -> bool:
+		_go_title()
+		_start_run()
+		var dt := 1.0 / hz
+		_move(1)
+		_step_lane(0.055)
+		var right := _u
+		_move(-1)
+		_step_lane(dt)
+		if _u >= right or _u < 0.0:
+			return false
+		_move(-1)
+		for i in roundi(hz * 0.3):
+			var previous := _u
+			_process(dt)
+			if _u > previous or _u < -Nights.LANE_W or not on_screen():
+				return false
+		if absf(_u + Nights.LANE_W) > 0.005:
+			return false
+		# A side clip on the way out of the centre lane must not send us back.
+		_stumble(0)
+		if _lane != -1:
+			return false
+		_jump()
+		for i in roundi(hz * 0.3):
+			_process(dt)
+		_jump()
+		if _jump_queued:
+			return false
+		for i in roundi(hz * 0.3):
+			_process(dt)
+		_jump()
+		if not _jump_queued:
+			return false
+		for i in roundi(hz * 0.1):
+			_process(dt)
+		var t := 0.7 - 2.0 * JUMP_V / GRAVITY
+		if _jumps != 2 or _jump_queued or absf(y - t * (JUMP_V - 0.5 * GRAVITY * t)) > 0.001:
+			return false
+		for i in roundi(hz * 0.5):
+			_process(dt)
+		_jump()
+		_slide()
+		for i in roundi(hz * 0.1):
+			_process(dt)
+		return _jumps == 2 and _slides == 1 and _slide_t > 0 and y == 0
+
+	func check_slide_clearance(hz: int) -> bool:
+		_go_title()
+		_start_run()
+		var dt := 1.0 / hz
+		_jump()
+		for i in roundi(hz * 0.3):
+			_process(dt)
+		_coach = "slide"
+		_coach_s = s + 10.5
+		_slide()
+		if _coach != "" or _slide_hold <= _coach_s:
+			return false
+		for i in roundi(hz * 1.5):
+			_process(dt)
+			if s > _coach_s - 0.4 and s < _coach_s + 0.5:
+				if _slide_t <= 0.0 or y != 0.0 or runner.slide_weight < 0.95:
+					return false
+		if _slides != 1 or _slide_t > 0.0 or runner.slide_weight > 0.01:
+			return false
+		# Exercise a normal slide that would end at the front of a lintel.
+		var chunk := world.chunk_at(s + 0.55)
+		chunk.obstacles.append({"kind":"lintel", "s":s + 0.55, "depth":0.6, "lane":World.ALL})
+		_slide_t = dt * 0.5
+		_process(dt)
+		chunk.obstacles.pop_back()
+		return _slide_t > 0.0 and _slide_hold > s
+
+	func check_dash_landing() -> bool:
+		_go_title()
+		_start_run()
+		_dash_to = 8.0
+		_process(0.05)
+		_move(1)
+		_jump()
+		_slide()
+		_flare()
+		if _lane != 0 or _jumps or _slides or _run_flares or _force_blaze != 1.0:
+			return false
+		_dash_to = 0.0
+		for i in 60:
+			_process(1.0 / 60)
+		return y == 0.0 and vy == 0.0 and _force_blaze == -1.0
 
 	func check_pickups() -> bool:
 		var pool := _sparks.duplicate()
@@ -195,7 +357,26 @@ func _check() -> void:
 		push_error("Pickup reuse or battery saver check failed")
 		quit(1)
 		return
+	if not game.check_gestures():
+		push_error("Gesture ownership, flare or curb feedback failed")
+		quit(1)
+		return
+	print("Gestures, cancellation, flare and curb checks passed")
+	if not game.check_dash_landing():
+		push_error("Head start controls or landing failed")
+		quit(1)
+		return
+	print("Head start and landing checks passed")
 	for hz in [30, 60, 90, 120]:
+		if not game.check_slide_clearance(hz):
+			push_error("Slide clearance failed at %d Hz" % hz)
+			quit(1)
+			return
+		if not game.check_reversals(hz):
+			push_error("Reversal, jump buffer or dive failed at %d Hz" % hz)
+			quit(1)
+			return
+		print("%d Hz reversal, side clip, buffered jump, dive and beam clearance passed" % hz)
 		if not game.exercise(hz):
 			push_error("Motion failed at %d Hz" % hz)
 			quit(1)
