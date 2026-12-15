@@ -41,6 +41,7 @@ const DAWN_GIFT := 0.35 ## light the sunrise gives back
 const DROP_R := 0.85
 const CATCH_R := 0.75
 const JAG_CREEP := 3.0 ## m/s, a jaguar in the road coming at you
+const JAG_WARN := 0.68 ## seconds to sidestep or flare before the leap
 const JAG_LEAP := 0.4 ## seconds a jaguar is in the air, curb to lane
 const SIGHT_MIN := 8.0 ## metres past the light he sees even with a dying stone...
 const SIGHT_LIGHT := 14.0 ## ...and this much more with a full one
@@ -64,9 +65,9 @@ const CAM_BACK := 6.1
 const CAM_AHEAD := 8.0
 const SWIPE_MIN := [0.03, 0.045, 0.07] ## of the screen's short side, a swipe at each sensitivity (light, normal, firm)
 const TAP_MAX_T := 0.3 ## seconds: a touch shorter than this, that didn't swipe, flares
-const NIGHT_BG := Color("#35366C")
-const DUSK_BG := Color("#FFAC73")
-const DAWN_BG := Color("#FFD991")
+const NIGHT_BG := Color("#523348")
+const DUSK_BG := Color("#CB8B72")
+const DAWN_BG := Color("#D7AC81")
 
 var state := State.TITLE
 
@@ -539,6 +540,7 @@ func _die(cause: String, fell := false, caught := false) -> void:
 	if state != State.RUNNING or _invincible:
 		return
 	state = State.DYING
+	ui.danger_signs.reset()
 	death_cause = cause
 	_end_coach()
 	if _autopilot or OS.is_debug_build():
@@ -729,7 +731,7 @@ func _spawn_runner() -> void:
 	runner.scale = Vector3.ONE * 1.2
 	add_child(runner)
 	if _halo_mat:
-		_halo_mat.albedo_color = Color(hue.light, 0.85)
+		_halo_mat.albedo_color = Color(hue.light, 0.34)
 	Codex.set_stone_color(hue.light)
 	if state == State.TITLE:
 		_place_runner()
@@ -934,6 +936,7 @@ func _step_run(delta: float) -> void:
 	runner.animate(delta, speed, vy)
 	_place_runner(delta)
 	_update_camera(delta)
+	_mark_dangers()
 	_push_codex()
 	ui.set_run_numbers(int(distance), coins)
 	ui.set_night(at.n, h.name, at.t, at.dawn)
@@ -1023,7 +1026,7 @@ func _teach() -> void:
 	for j in _jags:
 		var ahead: float = -(j.pos as Vector3).z - s
 		var jlane: int = j.lane
-		if j.state != "wait" and jlane == _lane and ahead > speed * 0.35 and ahead < speed * 1.15 \
+		if j.state not in ["wait", "crouch"] and jlane == _lane and ahead > speed * 0.35 and ahead < speed * 1.15 \
 				and (near.is_empty() or ahead < float(near.s) - s):
 			near = {"kind": "jaguar", "s": s + ahead}
 	if near.is_empty() or near.s - s < 3.0:
@@ -1218,10 +1221,67 @@ func _add_jaguar(pos: Vector3) -> void:
 		node.scale = Vector3.ONE * 1.15
 		add_child(node)
 	node.position = pos
-	node.rotation.y = randf() * TAU
+	node.rotation.y = PI + signf(world.u_of(pos.x, pos.z)) * -0.34
+	node.crouch(0.0)
 	node.frozen = true
 	_jags.append({"node": node, "pos": pos, "frozen": true, "linger": 0.0, "state": "wait", "lane": 0, "t": 0.0,
 		"from": pos, "to": pos})
+
+## Reserve a clear crossing before the wind-up. A side step after the
+## paw appears must always work, even if two jaguars share a row.
+func _warn_jaguar(j: Dictionary, p: Vector3) -> void:
+	# Show one warning at a time. Keep a paired sentinel at its curb so it
+	# cannot target the lane the player just dodged into.
+	for peer in _jags:
+		if peer.state in ["crouch", "leap"] or (peer.state == "road" and absf(peer.from.z - p.z) < 5.0):
+			return
+	var side := 1 if world.u_of(p.x, p.z) > 0.0 else -1
+	var over := range(mini(_lane, side), maxi(_lane, side) + 1)
+	for back in [1.0, 3.0, 5.0]:
+		var land: float = -p.z - back
+		var target := world.point(land, World.lane_u(_lane))
+		# Leave time to see the tell, clear the leap, then react on the road.
+		if -target.z - s < speed * (JAG_WARN + JAG_LEAP + 0.39) + 0.8:
+			break
+		if not world.clear(land, over, 1.4):
+			continue
+		j.state = "crouch"
+		j.t = 0.0
+		j.lane = _lane
+		j.from = p
+		j.to = target
+		if _growl_cd <= 0.0:
+			sfx.play(Sfx.ROAR)
+			_growl_cd = 2.5
+		return
+
+## Render after updating the chase camera so the ring stays on its lane
+## through a turn, jump or change in screen aspect.
+func _mark_dangers() -> void:
+	var signs := ui.danger_signs
+	signs.reset()
+	var nearest := INF
+	for j in _jags:
+		if j.state != "crouch" and j.state != "leap":
+			continue
+		var target: Vector3 = j.to
+		var ahead := -target.z - s
+		if ahead >= nearest or ahead <= 0.0 or camera.is_position_behind(target):
+			continue
+		var pos := camera.unproject_position(target)
+		var edge := camera.unproject_position(target + world.right(-target.z))
+		var progress: float = 0.7 * j.t if j.state == "crouch" else 0.7 + 0.3 * j.t
+		signs.mark_pounce(pos, pos.distance_to(edge), progress)
+		nearest = ahead
+	nearest = INF
+	for b in _bats:
+		if b.gone or b.flee or b.life >= 3.5:
+			continue
+		var ahead: float = -b.rel.z
+		if ahead > 11.0 or ahead < 1.2 or ahead >= nearest:
+			continue
+		signs.mark_bat(camera.unproject_position(b.node.position), clampf(1.0 - ahead / 11.0, 0.04, 1.0))
+		nearest = ahead
 
 ## The stone jaguars by the road: frozen wherever there is light. In the dark
 ## one waits crouched at the curb until he comes near, then leaps into his
@@ -1247,23 +1307,21 @@ func _step_jaguars(delta: float, _h: Dictionary, _at: Dictionary) -> void:
 			lit = true
 		match j.state:
 			"wait":
-				if not lit and ahead < speed * 1.05 + 2.0 and ahead > 3.0:
-					# It leaps only where it can land: every lane between the
-					# curb and his must be clear of stone and holes there.
-					var side := 1 if world.u_of(p.x, p.z) > 0.0 else -1
-					var over: Array = range(_lane, side + 1) if side > 0 else range(side, _lane + 1)
-					for back in [1.0, 3.0, 5.0]:
-						var land: float = js - back
-						if land - s > 2.5 and world.clear(land, over, 1.4):
-							j.state = "leap"
-							j.t = 0.0
-							j.from = p
-							j.lane = _lane
-							j.to = world.point(land, World.lane_u(_lane))
-							if _growl_cd <= 0.0:
-								sfx.play(Sfx.ROAR)
-								_growl_cd = 2.5
-							break
+				if not lit and ahead < speed * 1.92 + 1.0 and ahead > speed * 1.45 and _dash_to <= 0.0:
+					_warn_jaguar(j, p)
+			"crouch":
+				# A flare interrupts the wind-up. A late reveal or a dash
+				# must never turn a skipped warning into an instant hit.
+				if lit or _dash_to > 0.0 or -j.to.z - s < speed * JAG_LEAP + 0.8:
+					j.state = "wait"
+					j.t = 0.0
+					j.node.crouch(0.0)
+				else:
+					j.t = minf(j.t + delta / JAG_WARN, 1.0)
+					j.node.crouch(j.t)
+					if j.t >= 1.0:
+						j.state = "leap"
+						j.t = 0.0
 			"leap":
 				lit = false # a leap, once begun, lands
 				j.t = minf(j.t + delta / JAG_LEAP, 1.0)
@@ -1285,9 +1343,10 @@ func _step_jaguars(delta: float, _h: Dictionary, _at: Dictionary) -> void:
 		if not lit:
 			var to := Vector3(x, 0.0, -s) - p
 			j.node.rotation.y = lerp_angle(j.node.rotation.y, atan2(-to.x, -to.z), 1.0 - exp(-10.0 * delta))
-			j.node.animate(delta, JAG_CREEP if j.state == "road" else 6.0)
+			if j.state == "road" or j.state == "leap":
+				j.node.animate(delta, JAG_CREEP if j.state == "road" else 6.0)
 		# In the road, where he is: head-on ends the run, a side clip stumbles.
-		if j.state == "wait" or j.get("hit", false) or absf(ahead) > 0.75 or _shield_t > 0.0 or _invincible:
+		if j.state != "road" or j.get("hit", false) or absf(ahead) > 0.75 or _shield_t > 0.0 or _invincible:
 			continue
 		var gap := absf(_u - World.lane_u(j.lane))
 		if gap >= Nights.LANE_W * 0.4 + RUNNER_HALF:
@@ -1445,6 +1504,7 @@ func _step_bats(delta: float, h: Dictionary, at: Dictionary) -> void:
 		b.vel = vel
 		var node: BatModel = b.node
 		node.position = Vector3(x, 0.0, -s) + rel
+		node.scale = Vector3.ONE * lerpf(0.15, 1.35, smoothstep(0.0, 0.42, b.life))
 		if vel.length() > 0.1:
 			node.rotation.y = atan2(-vel.x, -vel.z)
 		node.animate(delta, 1.5 if hunting else 1.0)
@@ -1542,7 +1602,7 @@ func _make_halo() -> void:
 	_halo_mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
 	_halo_mat.no_depth_test = true
 	_halo_mat.albedo_texture = tex
-	_halo_mat.albedo_color = Color(1.0, 0.8, 0.45, 0.85)
+	_halo_mat.albedo_color = Color(1.0, 0.8, 0.45, 0.34)
 	var quad := QuadMesh.new()
 	quad.size = Vector2(1, 1)
 	_halo = MeshInstance3D.new()
@@ -1581,7 +1641,12 @@ func _make_motes() -> void:
 	var mat := StandardMaterial3D.new()
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	# Near-camera snow and embers used to add up to white discs over the
+	# road. Fade them before the camera and composite over the paving.
+	mat.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA
+	mat.distance_fade_min_distance = 1.5
+	mat.distance_fade_max_distance = 5.5
+	mat.albedo_color = Color(1.0, 1.0, 1.0, 0.58)
 	mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
 	mat.vertex_color_use_as_albedo = true
 	mat.albedo_texture = _halo_mat.albedo_texture
@@ -1603,7 +1668,7 @@ func _make_sparks() -> void:
 		for col in 32:
 			var uv := (Vector2(col, row) - Vector2(15.5, 15.5)).abs() / 15.5
 			var edge := sqrt(uv.x) + sqrt(uv.y)
-			var color := Color("#FFFCE0").lerp(Color("#FF9B13"), smoothstep(0.42, 0.92, edge))
+			var color := Color("#F2D6A3").lerp(Color("#E19133"), smoothstep(0.42, 0.92, edge))
 			color.a = 1.0 - smoothstep(0.89, 1.09, edge)
 			image.set_pixel(col, row, color)
 	var mat := StandardMaterial3D.new()
@@ -1676,7 +1741,7 @@ func _place_halo(_delta: float) -> void:
 	_halo.global_position = runner.stone_global()
 	var size := lerpf(0.9, 2.6, blaze) * (0.35 + 0.65 * light)
 	if state == State.TITLE:
-		size = 1.18 + sin(_title_t * 3.8) * 0.11
+		size = 0.94 + sin(_title_t * 2.6) * 0.045
 	elif state == State.DYING or state == State.OFFER or state == State.RESULTS:
 		size = 0.4
 	_halo.scale = Vector3.ONE * size

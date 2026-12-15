@@ -10,9 +10,8 @@ three Houses, then dawn.
 see `PLAN-LANES.md`). Swipe left/right to change lane, up to jump low walls
 and pits, down to slide under lintels and diving bats; a tap **flares** the
 Sunstone — its light thrown far down the road, the jaguars frozen to stone —
-at the cost of a lump of light. Light is sight (outside it the world is bare
-ink on night paper, and past the stone's reach not even that), and light is
-life: when it fails, the jaguar pack behind you catches up. Head-on hits end
+at the cost of a lump of light. A dim stone brings the haze closer.
+When the light runs out, the jaguar pack catches up. Head-on hits end
 the run. The UI is the **Codex**
 (Maya codex pages, glyph-block buttons). Store title **Sunstone: Maya Temple Runner**
 (was "Sunstone: Dusk Run" until Nov 2026; launcher label "Sunstone"), package `com.pranta.sunstone`. Visual identity:
@@ -26,12 +25,31 @@ This repo is `sunstone-game`; its backend is the sibling repo `../sunstone-api`
 (`G:\Personal\MyProjects\Sunstone\`). The game is a clean break from any
 earlier project: no names, ids or assets carry over.
 
-## Runner controls and Android verification
+## Causeway and visibility handoff
 
-The latest branch is `polish/runner-controls`, based on `polish/character-studio`
+The current branch is `polish/causeway-signals`. See the [comparison and test notes](docs/causeway-signals/README.md).
+The previous controls and art are safe on `polish/runner-controls` at `59632cc`.
+Keep `build/stride.apk` for Android rollback. The new local QA target is `build/causeway-signals.apk`.
+
+- In `game.gd`, a jaguar reserves a lane before the 0.68 s crouch and 0.40 s leap.
+  Keep the marker aligned to the reserved position after camera updates.
+  A second jaguar waits while the first warns. Late spawns cannot skip the crouch.
+  The motion test covers paired attacks, lights and lane changes at three rates.
+- Keep `_is_lit` independent of the soft twilight in `codex.gd`.
+  `world.gd` bakes beveled paving, lane inlays and paired wayposts in chunk meshes.
+  `models.gd` draws up chevrons on low walls and down chevrons on slide beams.
+  The masked stones still require changing lanes. Camera and swipe tuning are unchanged.
+- The quieter palette spans `ui_kit.gd`, the sky, the halo, flare wash and surface materials.
+  Winter uses pearl paving in `themes.gd`. Snow and embers fade near the camera
+  and use alpha blending to prevent white spots. Check both charge levels, the home plaza
+  and angled roads before increasing brightness.
+
+## Earlier runner controls and Android verification
+
+The previous branch is `polish/runner-controls`, based on `polish/character-studio`
 at `3e0dd0d`. The [controls handoff](docs/runner-controls/README.md) includes
 a gameplay clip, Android screenshots, installed package hashes and timing logs.
-Keep the previous branch for rollback. The latest local QA APK is `build/stride.apk`.
+Keep the previous branch for rollback. The controls QA APK is `build/stride.apk`.
 
 - Gestures, buffered jumps, side clips and beam clearance live in `scripts/game.gd`.
   Record the tutorial beam before clearing its hint on a midair down swipe.
@@ -135,15 +153,15 @@ tools/make_paper.py     the tileable codex bark-paper texture (UI)
   at your heels); a second stumble within 6 s = caught.
 - **Light** drains 0.02/s (× House drain × Ember heart); a sun-drop +0.014
   (× Sun-drinker), a whole line +3 drops and 3× that light; close calls +0.01;
-  dawn +0.35. **Sight** = light radius + (8 + 14 × light) m: past it the
-  night swallows the ink (`Codex` `sight`); glowing things still show.
+  dawn +0.35. **Sight** = light radius + (8 + 14 × light) m before House scaling.
+  The shader uses that value to shift the gradual horizon haze.
 - **The pack** (`_step_pack`): three stone jaguars behind, out of view while the
   light is high, closer as it dims, at the heels after a stumble; a flare turns
   them to stone and they fall back; at zero light they catch you. They run the
   same road (round stelae, over walls/pits, under lintels: `World.occupant`).
-- **Jaguars ahead** crouch at the curb; in the dark, as you near, one leaps into
-  your lane (only where it can land clear) and comes at you; light freezes it
-  where it stands — a stone jaguar is an obstacle. Patience charm = linger.
+- **Jaguars ahead** mark a landing with a paw, crouch, then jump into that lane.
+  A flare can interrupt the crouch. Once airborne they land even in light, then
+  freeze in place if lit. The Patience charm prolongs the freeze.
 - **Bats** come when you flare a lot (attraction while blazing, House "bat"),
   dive at head height for 3.5 s and steal 0.2 light; a slide ducks them.
 - **Close calls**: a danger passed within 0.45 s of the move that dodged it

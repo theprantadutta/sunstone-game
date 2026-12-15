@@ -87,17 +87,17 @@ static func road_mark(m: Mesher, kind: String, c: Vector3, r: float, right: Vect
 	c += up
 	match kind:
 		"rosette":
-			# Jaguar rosettes: broken rings of ink with a dot inside.
-			for i in rng.randi_range(2, 4):
-				var o := right * rng.randf_range(-0.6, 0.6) * r + fwd * rng.randf_range(-0.6, 0.6) * r
-				var rr := rng.randf_range(0.18, 0.26) * r
-				for k in 5:
-					var a0 := TAU * k / 6.0 + rng.randf()
-					var a1 := a0 + TAU / 9.0
-					var d0 := right * cos(a0) + fwd * sin(a0)
-					var d1 := right * cos(a1) + fwd * sin(a1)
-					m.decal(c + o + d0 * rr, c + o + d1 * rr, c + o + d1 * rr * 1.35, c + o + d0 * rr * 1.35, INKY)
-				m.decal(c + o - right * rr * 0.25, c + o + fwd * rr * 0.25, c + o + right * rr * 0.25, c + o - fwd * rr * 0.25, Color("#7A4A22"))
+			# A single woven rosette. Large facets keep their outline at speed.
+			var tint := Color("#976249")
+			for k in 6:
+				var a := TAU * k / 6.0
+				var d := (right * cos(a) + fwd * sin(a)) * r
+				var n := (fwd * cos(a) - right * sin(a)) * r * 0.18
+				var p := c + d * 0.41
+				m.decal(p + d * 0.19, p + n, p - d * 0.19, p - n, tint)
+			var x := right * r * 0.17
+			var z := fwd * r * 0.17
+			m.decal(c + x, c + z, c - x, c - z, tint)
 		"crack", "lava":
 			# A zig-zag crack across the stone; in the House of Fire it glows.
 			var col := LAVA if kind == "lava" else INKY
@@ -118,17 +118,15 @@ static func road_mark(m: Mesher, kind: String, c: Vector3, r: float, right: Vect
 				var n := right * -sin(a) + fwd * cos(a)
 				m.decal(c + o - d * rr, c + o + n * rr * 0.5, c + o + d * rr, c + o - n * rr * 0.5, SNOW)
 		"shard", "obsidian":
-			# Chips scattered on the stone: crystal or obsidian.
-			var col := AMETHYST if kind == "shard" else OBSIDIAN
-			for i in rng.randi_range(2, 4):
-				var o := right * rng.randf_range(-0.6, 0.6) * r + fwd * rng.randf_range(-0.6, 0.6) * r
-				var a := rng.randf() * TAU
-				var d := right * cos(a) + fwd * sin(a)
-				var n := right * -sin(a) + fwd * cos(a)
-				var rr := rng.randf_range(0.1, 0.2) * r
-				m.decal(c + o - d * rr, c + o + n * rr * 0.4, c + o + d * rr * 1.4, c + o - n * rr * 0.4, col)
+			# Three broad facets in the paving, away from the lane dividers.
+			var col := Color("#976989") if kind == "shard" else CAVE
+			for i in range(-1, 2):
+				var p := c + right * r * 0.34 * i
+				var d := (fwd + right * i * 0.22) * r * (0.54 if i == 0 else 0.32)
+				var n := right * r * 0.13
+				m.decal(p + d, p + n, p - d, p - n, col)
 		_:
-			kin_decal(m, c - up, r * 0.55, right, fwd, CINNABAR)
+			kin_decal(m, c - up, r * 0.55, right, fwd, Color("#A65542"))
 
 ## A glyph block carved into a stone face: a square cartouche with a few dots
 ## and a bar, as raised thin slabs (no ink line — the carving IS ink).
@@ -557,54 +555,93 @@ static func blades(m: Mesher, xf: Transform3D, seed: int) -> void:
 # which spans the road. Heights matter: a low wall is jumped, a lintel slid
 # under, a stela or blades gone round.
 
-## A carved stela standing in a lane, too tall to jump: go round.
+## A jade road marker with folded copper wings. The amber is painted,
+## so the player can tell these apart from active braziers.
+static func waypost(m: Mesher, xf: Transform3D, accent: Color, tall: bool) -> void:
+	var height := 1.35 if tall else 0.84
+	var jade := Color("#246161").lerp(accent, 0.12)
+	m.box(sub(xf, Vector3(0, -0.94, 0)), Vector3(0.53, 2.55, 0.52), STONE_DARK)
+	m.box(sub(xf, Vector3(0, height * 0.5 + 0.12, 0)), Vector3(0.38, height, 0.36), jade)
+	m.box(sub(xf, Vector3(0, height - 0.08, 0)), Vector3(0.55, 0.14, 0.52), accent)
+	m.prism(sub(xf, Vector3(0, height, 0)), 0.19, 0.27, 0.31, 6, Color("#EDA95F"))
+	m.prism(sub(xf, Vector3(0, height + 0.31, 0)), 0.39, 0.12, 0.22, 6, jade)
+	for side in [-1.0, 1.0]:
+		m.box(sub(xf, Vector3(side * 0.31, height + 0.04, 0), Basis(Vector3.BACK, side * 0.73)), Vector3(0.3, 0.11, 0.29), CINNABAR, false, false)
+	var center := xf * Vector3(0, height * 0.5 + 0.07, 0.195)
+	var x := xf.basis.x * 0.107
+	var y := xf.basis.y * 0.21
+	m.decal(center + y, center + x, center - y, center - x, STUCCO_SHADE, false, xf.basis.z)
+
+## Inlaid chevrons face the approaching runner (+Z in a road frame).
+## The direction is readable by shape even at night or without colour.
+static func _chevron(m: Mesher, xf: Transform3D, span: float, rise: float) -> void:
+	var tip := xf * Vector3(0, rise * 0.5, 0)
+	var heel := xf * Vector3(0, -rise * 0.5, 0)
+	var stroke := xf.basis.y * 0.145
+	for sign_x in [-1.0, 1.0]:
+		var end: Vector3 = heel + xf.basis.x * span * sign_x
+		m.decal(tip, end, end - stroke, tip - stroke, Color("#FFDA85"), true, xf.basis.z)
+
+## A stepped guardian mask fills the lane. Solid faces have no swipe arrow.
 static func lane_stela(m: Mesher, xf: Transform3D, seed: int) -> void:
-	m.box(sub(xf, Vector3(0, 0.12, 0)), Vector3(2.0, 0.24, 0.9), STONE_DARK)
-	m.box(sub(xf, Vector3(0, 1.2, 0)), Vector3(1.7, 2.0, 0.55), STONE)
-	m.box(sub(xf, Vector3(0, 2.28, 0)), Vector3(1.85, 0.18, 0.65), CINNABAR)
-	m.prism(sub(xf, Vector3(0, 2.37, 0)), 0.75, 0.45, 0.3, 6, STONE_LIGHT)
-	for row in 2:
-		for col in 3:
-			carve(m, sub(xf, Vector3((col - 1) * 0.5, 1.75 - row * 0.75, 0.28), Basis(Vector3.UP, PI)), 0.4, 0.6, seed + row * 3 + col)
+	var jade := Color("#32736B").lerp(Color("#426575"), (seed % 4) * 0.2)
+	m.box(sub(xf, Vector3(0, 0.13, 0)), Vector3(2.02, 0.26, 0.92), BASALT)
+	m.box(sub(xf, Vector3(0, 1.18, 0)), Vector3(1.77, 1.94, 0.59), jade)
+	m.box(sub(xf, Vector3(0, 2.21, 0)), Vector3(1.96, 0.22, 0.76), CINNABAR)
+	m.box(sub(xf, Vector3(0, 2.35, 0)), Vector3(1.57, 0.09, 0.69), OCHRE, false, false)
+	m.prism(sub(xf, Vector3(0, 2.39, 0)), 0.57, 0.34, 0.24, 6, jade)
+	m.box(sub(xf, Vector3(0, 1.33, 0.31)), Vector3(1.36, 0.57, 0.08), OBSIDIAN, false, false)
+	for side in [-1.0, 1.0]:
+		var sign_x: float = side
+		m.box(sub(xf, Vector3(sign_x * 0.777, 1.15, 0.32)), Vector3(0.16, 1.79, 0.12), CINNABAR)
+		m.box(sub(xf, Vector3(sign_x * 0.41, 1.66, 0.39), Basis(Vector3.BACK, sign_x * 0.32)), Vector3(0.79, 0.19, 0.18), OCHRE)
+		m.prism(sub(xf, Vector3(sign_x * 0.38, 1.32, 0.36), Basis(Vector3.RIGHT, PI * 0.5)), 0.17, 0.13, 0.07, 8, EMBER, true)
+		m.box(sub(xf, Vector3(sign_x * 0.45, 0.65, 0.37)), Vector3(0.17, 0.45, 0.13), BONE)
+	m.box(sub(xf, Vector3(0, 1.22, 0.4)), Vector3(0.28, 0.56, 0.26), jade)
+	m.box(sub(xf, Vector3(0, 0.85, 0.36)), Vector3(1.24, 0.17, 0.19), OCHRE)
 
 ## Obsidian blades across a lane: too sharp and tall to jump.
 static func lane_blades(m: Mesher, xf: Transform3D, seed: int) -> void:
 	var r := _rng(seed)
 	m.box(sub(xf, Vector3(0, 0.08, 0)), Vector3(2.0, 0.16, 0.8), BASALT)
+	m.box(sub(xf, Vector3(0, 0.17, 0.36)), Vector3(2.0, 0.12, 0.13), CINNABAR)
 	for i in 6:
 		var x := -0.85 + i * 0.34 + r.randf_range(-0.06, 0.06)
 		var lean := Basis(Vector3.FORWARD, r.randf_range(-0.25, 0.25)) * Basis(Vector3.RIGHT, r.randf_range(-0.2, 0.2))
 		var h := r.randf_range(1.5, 2.2)
 		var base := sub(xf, Vector3(x, 0.1, r.randf_range(-0.15, 0.15)), lean)
 		m.prism(base, 0.17, 0.0, h, 3, OBSIDIAN if i % 2 == 0 else OBSIDIAN.lightened(0.12))
-		m.box(sub(base, Vector3(0.04, h * 0.35, 0)), Vector3(0.02, h * 0.45, 0.02), OBSIDIAN_SHINE, false, false)
+		var face := base * Vector3(0, 0, 0.16)
+		var tip := base * Vector3(0, h, 0.01)
+		m.decal(face, face + base.basis.x * 0.075, tip + base.basis.x * 0.012, tip, OBSIDIAN_SHINE, false, base.basis.z)
 
-## A knee-high wall of carved blocks across a lane, [w] wide: jump it.
+## Knee-high masonry with a copper frame and a raised jump motif.
 static func low_wall(m: Mesher, xf: Transform3D, w: float, accent: Color, seed: int) -> void:
-	var r := _rng(seed)
-	var n := 3
-	for i in n:
-		var bw := w / n
-		var x := -w / 2.0 + bw * (i + 0.5)
-		m.box(sub(xf, Vector3(x, 0.28, 0)), Vector3(bw - 0.04, 0.56, 0.5), STONE.lerp(STONE_DARK, r.randf() * 0.5))
-	m.box(sub(xf, Vector3(0, 0.6, 0)), Vector3(w + 0.06, 0.1, 0.56), accent)
-	m.box(sub(xf, Vector3(0, 0.3, 0.26)), Vector3(w, 0.08, 0.02), CINNABAR, false, false)
-	m.box(sub(xf, Vector3(0, 0.3, -0.26)), Vector3(w, 0.08, 0.02), CINNABAR, false, false)
+	var stone := CINNABAR.lerp(BARK, (seed % 4) * 0.1)
+	m.box(sub(xf, Vector3(0, 0.29, 0)), Vector3(w, 0.56, 0.5), stone)
+	m.box(sub(xf, Vector3(0, 0.31, 0.253)), Vector3(w - 0.24, 0.45, 0.04), Color("#532D32"), false, false)
+	m.box(sub(xf, Vector3(0, 0.59, 0)), Vector3(w + 0.06, 0.12, 0.6), OCHRE.lerp(accent, 0.25))
+	for side in [-1.0, 1.0]:
+		m.box(sub(xf, Vector3(side * (w * 0.5 - 0.14), 0.31, 0.27)), Vector3(0.15, 0.54, 0.1), STUCCO_SHADE, false, false)
+	_chevron(m, sub(xf, Vector3(0, 0.38, 0.295)), 0.63, 0.25)
 
-## A stone lintel on two piers across the whole road, [w] between the piers'
-## inner faces: its beam hangs at head height — slide under it.
+## Three downward glyphs, one per lane. Keep the 1.05 m slide clearance.
 static func lintel(m: Mesher, xf: Transform3D, w: float, accent: Color, seed: int) -> void:
+	var blue := Color("#244552").lerp(CAVE_DARK, (seed % 3) * 0.12)
 	for side in [-1.0, 1.0]:
 		var px: float = side * (w / 2.0 + 0.35)
-		m.box(sub(xf, Vector3(px, -0.3, 0)), Vector3(0.7, 5.0, 0.8), STONE)
-		m.box(sub(xf, Vector3(px, 1.9, 0)), Vector3(0.74, 0.12, 0.84), accent)
-	# The beam: bottom at 1.05 m.
-	m.box(sub(xf, Vector3(0, 1.45, 0)), Vector3(w + 1.6, 0.8, 0.7), STONE_LIGHT)
-	m.box(sub(xf, Vector3(0, 1.1, 0)), Vector3(w + 1.6, 0.1, 0.74), CINNABAR)
+		m.box(sub(xf, Vector3(px, -0.3, 0)), Vector3(0.7, 5.0, 0.8), STONE_DARK)
+		m.box(sub(xf, Vector3(px, 0.45, 0)), Vector3(0.76, 0.41, 0.89), blue)
+		m.box(sub(xf, Vector3(px, 1.92, 0)), Vector3(0.82, 0.2, 0.91), CINNABAR)
+		m.prism(sub(xf, Vector3(px, 2.2, 0)), 0.5, 0.26, 0.23, 4, accent)
+	m.box(sub(xf, Vector3(0, 1.45, 0)), Vector3(w + 1.6, 0.8, 0.7), blue)
+	m.box(sub(xf, Vector3(0, 1.11, 0)), Vector3(w + 1.6, 0.12, 0.77), OCHRE)
 	m.box(sub(xf, Vector3(0, 1.82, 0)), Vector3(w + 1.7, 0.12, 0.78), accent)
-	var k := int(w / 1.1)
-	for i in k:
-		carve(m, sub(xf, Vector3(-w / 2.0 + (i + 0.5) * w / k, 1.75, 0.36), Basis(Vector3.UP, PI)), 0.55, 0.52, seed + i)
+	for lane in [-1, 0, 1]:
+		var x: float = lane * Nights.LANE_W
+		_chevron(m, sub(xf, Vector3(x, 1.55, 0.372)), 0.67, -0.32)
+		for side in [-1.0, 1.0]:
+			m.box(sub(xf, Vector3(x + side * 1.07, 1.47, 0.36)), Vector3(0.11, 0.59, 0.09), MAYA_BLUE, false, false)
 
 ## A pylon that marks the way into a House: a tall painted pier with the
 ## House's glyph toward the road and a fire on top. [face] points at the road.
@@ -700,22 +737,22 @@ static func sky(m: Mesher, xf: Transform3D) -> void:
 	# The sun, half sunk behind the horizon of the world.
 	var sx := -38.0 # beside the temple, as the title camera sees it
 	var sun := sub(xf, Vector3(sx, 12.0, -1.0), Basis(Vector3.RIGHT, PI / 2.0))
-	m.prism(sun, 15.0, 15.0, 0.3, 32, Color("#FFE7A6"), false, Color(0, 0, 0, 0), false)
-	m.prism(sub(sun, Vector3(0, 0.31, 0)), 12.5, 12.5, 0.3, 32, Color("#F7C65C"), false, Color(0, 0, 0, 0), false)
+	m.prism(sun, 15.0, 15.0, 0.3, 32, Color("#ECC18A"), false, Color(0, 0, 0, 0), false)
+	m.prism(sub(sun, Vector3(0, 0.31, 0)), 12.5, 12.5, 0.3, 32, Color("#D9A755"), false, Color(0, 0, 0, 0), false)
 	for k in 4:
 		var a := PI / 4.0 + k * PI / 2.0
-		m.blob(sub(xf, Vector3(sx + cos(a) * 6.0, 12.0 + sin(a) * 6.0, -1.8), Basis(Vector3.FORWARD, a).scaled(Vector3(1.0, 0.6, 0.15))), 5.0, Color("#E39A2E"), 0.0, k, false, false)
+		m.blob(sub(xf, Vector3(sx + cos(a) * 6.0, 12.0 + sin(a) * 6.0, -1.8), Basis(Vector3.FORWARD, a).scaled(Vector3(1.0, 0.6, 0.15))), 5.0, Color("#BE7335"), 0.0, k, false, false)
 	m.blob(sub(xf, Vector3(sx, 12.0, -2.2), Basis().scaled(Vector3(1.0, 1.0, 0.15))), 2.4, Color("#B8322A"), 0.0, 9, false, false)
 	for k in 16:
 		var a := TAU * k / 16.0
 		var p := Vector3(sx + cos(a) * 19.0, 12.0 + sin(a) * 19.0, -0.8)
-		m.box(sub(xf, p, Basis(Vector3.FORWARD, a)), Vector3(5.5, 1.2, 0.3), Color("#F7C65C"), false, false)
+		m.box(sub(xf, p, Basis(Vector3.FORWARD, a)), Vector3(5.5, 1.2, 0.3), Color("#D9A755"), false, false)
 	# Cloud scrolls drifting across.
 	var r := _rng(5)
 	for i in 9:
 		var cx := r.randf_range(-110.0, 110.0)
 		var cy := r.randf_range(26.0, 62.0)
-		var col := Color("#F6C9A0") if cy < 40.0 else Color("#C98A9A")
+		var col := Color("#DFB195") if cy < 40.0 else Color("#B17E8E")
 		for k in 3:
 			m.blob(sub(xf, Vector3(cx + k * 6.0 - 6.0, cy + (2.0 if k == 1 else 0.0), -3.0), Basis().scaled(Vector3(1.6, 0.7, 0.2))), r.randf_range(4.0, 6.0), col, 0.1, i * 3 + k, false, false)
 

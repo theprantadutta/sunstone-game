@@ -49,13 +49,13 @@ const EVENTS := {
 		"name": "The long winter night",
 		"window": [12, 15, 1, 6],
 		"houses": {
-			"*": {"earth": Color("#DCE8EC"), "tile": Color("#F2F6F7"), "tile2": Color("#D2E2E8"), "mark": "frost"},
+			"*": {"earth": Color("#B5C4CB"), "tile": Color("#D9DDE1"), "tile2": Color("#BDC9D0"), "mark": "frost"},
 			"fire": {"earth": Color("#C9D2D8"), "tile": Color("#9C8F88"), "tile2": Color("#7E726C"), "mark": "lava"},
 		},
 		"decor_add": {
 			"*": {"near": [["snow_mound", 3.0], ["gift", 0.8], ["snowman", 0.5]], "mid": [["pine", 3.0], ["snowman", 0.6]], "far": [["pine", 3.5]]},
 		},
-		"motes": {"*": [Color("#FFFFFF"), -0.8, 0.09]},
+		"motes": {"*": [Color("#E5DECE"), -0.8, 0.07]},
 		"sky": [Color("#F6D6B8"), Color("#E9B9A6"), Color("#C99BAA"), Color("#9A7EA6"), Color("#6E6498"), Color("#4C4A84"), Color("#333566"), Color("#22244A")],
 		"runner": {"hat": "santa"},
 	},

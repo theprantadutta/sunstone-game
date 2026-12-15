@@ -6,17 +6,17 @@ class_name UiKit
 ## Lines waver like a scribe's hand, but steadily (seeded), never boiling.
 
 const INK := Color("#1B1410")
-const STUCCO := Color("#EFE3C8")
+const STUCCO := Color("#E3D5BA")
 const STUCCO_SHADE := Color("#C9B48A")
 const CINNABAR := Color("#B8322A")
 const CINNABAR_DEEP := Color("#7A1D17")
 const MAYA_BLUE := Color("#3FA7B5")
 const OCHRE := Color("#E3A82F") ## the sun, sun-drops
-const OCHRE_LIGHT := Color("#FFE3A0")
+const OCHRE_LIGHT := Color("#EBCB93")
 const PLUM := Color("#201637")
-const GOLD := Color("#FFCA43")
-const IVORY := Color("#FFFAE6")
-const JADE := Color("#49E5D1")
+const GOLD := Color("#E8B65B")
+const IVORY := Color("#F2E6D0")
+const JADE := Color("#6DC9BC")
 const NIGHT := Color("#0B0E24") ## the dim behind an open page
 
 static var _display: FontFile
@@ -416,7 +416,7 @@ class GlyphButton:
 		var h := size.y - DEPTH
 		if kind == Kind.PRIMARY:
 			var r := Rect2(0, DEPTH - 2.0 if _down else 0.0, size.x, h)
-			UiKit.enamel(self, r, Color("#FF8740"), Color("#E73932"), 2.0 if _down else DEPTH)
+			UiKit.enamel(self, r, Color("#EA8656"), Color("#BF4440"), 2.0 if _down else DEPTH)
 			if size.x >= 300 and _label.get_minimum_size().x < size.x - 146:
 				for side in [-1.0, 1.0]:
 					var c := r.get_center() + Vector2(side * (size.x / 2.0 - 42.0), 0)
@@ -505,9 +505,9 @@ class GlyphIcon:
 		var r := Rect2(Vector2(0, DEPTH - 1.0 if _down else 0.0), Vector2(size.x, h))
 		var tint := UiKit.IVORY
 		match icon:
-			Icon.DAILY, Icon.RANKS: tint = Color("#FFD66B")
+			Icon.DAILY, Icon.RANKS: tint = Color("#E1BB76")
 			Icon.MARKET, Icon.GLYPHS: tint = Color("#72E4D8")
-			Icon.OFFERINGS, Icon.RECORDS: tint = Color("#FFAD78")
+			Icon.OFFERINGS, Icon.RECORDS: tint = Color("#E5A47F")
 		UiKit.enamel(self, r, UiKit.IVORY, tint, 1.0 if _down else DEPTH)
 		var c := r.get_center()
 		match icon:
@@ -585,7 +585,7 @@ class GlyphIcon:
 		if badge:
 			var bc := Vector2(r.end.x - 10, r.position.y + 10)
 			draw_circle(bc, 11.0, UiKit.INK, true, -1.0, true)
-			draw_circle(bc, 8.5, Color("#FF3A53"), true, -1.0, true)
+			draw_circle(bc, 8.5, Color("#CD4353"), true, -1.0, true)
 			draw_circle(bc + Vector2(-2, -3), 2.5, UiKit.IVORY, true, -1.0, true)
 
 	func _gui_input(event: InputEvent) -> void:
@@ -695,7 +695,7 @@ class GlyphTile:
 		if state == "earned":
 			var bc := Vector2(size.x - 12, 12)
 			draw_circle(bc, 11.0, UiKit.INK, true, -1.0, true)
-			draw_circle(bc, 8.5, Color("#FF3A53"), true, -1.0, true)
+			draw_circle(bc, 8.5, Color("#CD4353"), true, -1.0, true)
 			draw_circle(bc + Vector2(-2, -3), 2.5, UiKit.IVORY, true, -1.0, true)
 
 	var _down := false

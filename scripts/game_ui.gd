@@ -41,6 +41,7 @@ var _wordmark: UiKit.Wordmark
 var _best: UiKit.ScoreChip
 var _hud: Control
 var _move_cue: MoveCue
+var danger_signs: DangerSigns
 var _distance: Label ## "Night 2"
 var _house: Label
 var _metres: Label
@@ -535,6 +536,59 @@ func _refresh_title() -> void:
 	var today := MayaCalendar.today_utc()
 	_menu_icons["Daily dusk"].badge = _save.daily_best(today) < 0
 
+## One projection layer tracks the road. Show only the closest landing so a
+## pair hunting the same lane cannot double the badge or hide the runner.
+class DangerSigns:
+	extends Control
+	var paw := Vector2.ZERO
+	var radius := 0.0
+	var charge := 0.0
+	var bat := Vector2.ZERO
+	var dive := 0.0
+
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func reset() -> void:
+		if radius > 0.0 or dive > 0.0:
+			radius = 0.0
+			dive = 0.0
+			queue_redraw()
+
+	func mark_pounce(pos: Vector2, extent: float, progress: float) -> void:
+		paw = pos
+		radius = clampf(extent, 23.0, 95.0)
+		charge = progress
+		queue_redraw()
+
+	func mark_bat(pos: Vector2, progress: float) -> void:
+		bat = pos
+		dive = progress
+		queue_redraw()
+
+	func _draw() -> void:
+		if radius > 0.0:
+			var r := radius
+			var heat := UiKit.GOLD.lerp(Color("#FF6943"), charge)
+			var rim := UiKit.ellipse(paw, r, r * 0.36, 0.0, 32)
+			draw_colored_polygon(rim, Color(UiKit.PLUM, 0.48))
+			draw_polyline(UiKit.closed(rim), UiKit.PLUM, 6.0, true)
+			draw_polyline(UiKit.closed(rim), heat, 3.5, true)
+			# A paw stamp and a closing ring show where and when it lands.
+			var c := paw + Vector2.UP * (r * 0.36 + 21.0)
+			draw_line(paw, c, heat, 3.0, true)
+			draw_circle(c, 21.0, UiKit.PLUM, true, -1, true)
+			draw_arc(c, 19.0, -PI * 0.5, -PI * 0.5 + TAU * maxf(0.035, charge), 32, heat, 3.5, true)
+			draw_colored_polygon(UiKit.ellipse(c + Vector2.DOWN * 5, 8.0, 6.1, 0.0, 16), heat)
+			for side in [-1.0, 1.0]:
+				draw_circle(c + Vector2(4 * side, -8), 3.2, heat, true, -1, true)
+				draw_circle(c + Vector2(10 * side, -3), 2.8, heat, true, -1, true)
+		if dive > 0.0:
+			var p := bat + Vector2.DOWN * 35.0
+			var chevron := PackedVector2Array([p + Vector2(-13, -6), p + Vector2(0, 4), p + Vector2(13, -6)])
+			draw_polyline(chevron, UiKit.PLUM, 10, true)
+			draw_polyline(chevron, UiKit.GOLD.lerp(Color("#FF7045"), dive), 5.5, true)
+
 ## A short acknowledgement near the thumb, below the playing field.
 ## Use the three lane marks as a frame of reference for every move.
 class MoveCue:
@@ -608,6 +662,9 @@ class MoveCue:
 func _build_hud() -> void:
 	_hud = _layer()
 	_shade(_hud, false)
+	danger_signs = DangerSigns.new()
+	_hud.add_child(danger_signs)
+	danger_signs.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_move_cue = MoveCue.new()
 	_hud.add_child(_move_cue)
 	_pin(_move_cue, BOTTOM_CENTER, Rect2(-90, -103, 180, 68))
@@ -696,6 +753,7 @@ func show_hud(day_name := "") -> void:
 	_last_metres = -1
 	_last_drops = -1
 	_move_cue.clear()
+	danger_signs.reset()
 	_last_night = -1
 	_last_house = ""
 	_hud.visible = true
@@ -859,9 +917,9 @@ func dismiss_hint() -> void:
 func flash_danger() -> void:
 	_danger.flash()
 
-## A warm white burst for the flare.
+## A short amber wash keeps the road visible during a flare.
 func flash_flare() -> void:
-	_flare_rect.modulate.a = 0.55
+	_flare_rect.modulate.a = 0.21
 	_flare_rect.visible = true
 	var tw := create_tween()
 	tw.tween_property(_flare_rect, "modulate:a", 0.0, 0.45)

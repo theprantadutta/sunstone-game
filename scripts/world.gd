@@ -500,6 +500,54 @@ func _bake(c: Chunk) -> void:
 		Models.start_temple(items, Models.at(Vector3(0, 0, -PLAZA_BACK)))
 	c.baked = [m.bake(), left.bake(), right_m.bake(), items.bake()]
 
+## A flush base with a cut bevel round each slab. Only the visible faces
+## are emitted. The grout goes to the edge so a missing slab stays a hole.
+func _paver(m: Mesher, s0: float, a: float, b: float, tone: Color, lane_edge: bool) -> void:
+	var s1 := s0 + ROW
+	var p := point(s0, a)
+	var q := point(s0, b)
+	var r := point(s1, b)
+	var t := point(s1, a)
+	var base := Vector3.DOWN * 0.033
+	m.decal(p + base, q + base, r + base, t + base, tone.darkened(0.38))
+	var margin := 0.052 if lane_edge else 0.033
+	var inset := right(s0) * margin
+	var far_inset := right(s1) * margin
+	var near := forward(s0) * 0.041
+	var far := forward(s1) * 0.041
+	var top := [p + inset + near, q - inset + near, r - far_inset - far, t + far_inset - far]
+	m.decal(top[0], top[1], top[2], top[3], tone)
+	var outer := [p + base, q + base, r + base, t + base]
+	for i in 4:
+		var j := (i + 1) % 4
+		var color := tone.lightened(0.18) if i == 0 or i == 1 else tone.darkened(0.16)
+		m.decal(outer[i], outer[j], top[j], top[i], color)
+
+## Two narrow bands of tesserae separate the three running lanes. Stop
+## both strips at a pit so a lane marker never crosses open space.
+func _inlays(m: Mesher, c: Chunk, s0: float, tint: Color) -> void:
+	var index := roundi(s0 / ROW)
+	for side in [-1.0, 1.0]:
+		var k := 2 if side < 0 else 4
+		if c.has_pit(s0, k) or c.has_pit(s0, k - 1):
+			continue
+		var u: float = side * Nights.LANE_W * 0.5
+		var a := point(s0, u, 0.009)
+		var b := point(s0 + ROW, u, 0.009)
+		var inner := right(s0) * 0.068
+		var outer := right(s0 + ROW) * 0.068
+		var grout := Color("#956552").lerp(tint, 0.18)
+		m.decal(a - inner, a + inner, b + outer, b - outer, grout)
+		var mid := (a + b) * 0.5 + Vector3.UP * 0.006
+		var along := (b - a) * 0.5
+		var across := (inner + outer) * 0.34
+		if index % 2 == 0:
+			m.decal(mid - along * 0.76 - across, mid - along * 0.76 + across,
+					mid + along * 0.76 + across, mid + along * 0.76 - across, Color("#E4C998"))
+		else:
+			var tip := along * 0.32
+			m.decal(mid - tip, mid + across * 2.2, mid + tip, mid - across * 2.2, Models.GOLD)
+
 ## One 2 m row of road: paving stones (missing over a pit), the bed under
 ## them, and the painted walls down to the floor on both sides.
 func _road_row(m: Mesher, c: Chunk, s0: float, h: Dictionary, r: RandomNumberGenerator) -> void:
@@ -511,34 +559,30 @@ func _road_row(m: Mesher, c: Chunk, s0: float, h: Dictionary, r: RandomNumberGen
 	if plaza:
 		w0 = PLAZA_W
 		w1 = PLAZA_W
-	var ins := 0.04
+	if not plaza:
+		_inlays(m, c, s0, h.accent)
 	for k in cols:
 		var f0 := float(k) / cols - 0.5
 		var f1 := float(k + 1) / cols - 0.5
 		if not plaza and c.has_pit(s0, k):
 			_pit(m, s0, s1, f0, f1, w0, w1, h.mark == "lava")
 			continue
-		var col: Color = h.tile.lerp(h.tile2, r.randf() * 0.8) if not plaza else Models.STUCCO.lerp(Models.STUCCO_SHADE, r.randf() * 0.7)
+		var col: Color = h.tile.lerp(h.tile2, r.randf() * 0.64) if not plaza else Models.STUCCO.lerp(Models.STUCCO_SHADE, r.randf() * 0.7)
 		var roll := r.randf()
-		if roll < 0.03:
-			col = col.lerp(h.accent, 0.45)
-		# Every fifth row is a band of darker stone across the road.
-		if not plaza and int(roundf(s0 / ROW)) % 5 == 0:
-			col = col.darkened(0.12)
-		var quad := [
-			point(s0 + ins, f0 * w0 + ins), point(s0 + ins, f1 * w0 - ins),
-			point(s1 - ins, f1 * w1 - ins), point(s1 - ins, f0 * w1 + ins),
-		]
-		var down := Vector3(0, -0.3, 0)
-		m.block([quad[0] + down, quad[1] + down, quad[2] + down, quad[3] + down, quad[0], quad[1], quad[2], quad[3]], col)
-		var bed := [point(s0, f0 * w0, -0.56), point(s0, f1 * w0, -0.56), point(s1, f1 * w1, -0.56), point(s1, f0 * w1, -0.56)]
-		var bed_top := Vector3(0, 0.26, 0)
-		m.block([bed[0], bed[1], bed[2], bed[3], bed[0] + bed_top, bed[1] + bed_top, bed[2] + bed_top, bed[3] + bed_top], Models.STONE_DARK, false, false)
+		if not plaza:
+			# Keep all three lanes equally bright, with quieter caramel edges.
+			if k == 0 or k == cols - 1:
+				col = col.lerp(h.accent, 0.095)
+			if posmod(roundi(s0 / ROW), 6) == 0:
+				col = col.darkened(0.045)
+		# Temper the broad, bright floor without tinting the characters.
+		col = col.lerp(Color("#89665B"), 0.27 if plaza else 0.23)
+		_paver(m, s0, f0 * w0, f1 * w1, col, not plaza)
 		var mark_p := 0.025 if h.mark == "kin" else 0.11
 		if roll > 1.0 - mark_p and not (plaza and s0 == -4.0 and absi(k * 2 + 1 - cols) <= 1):
 			var sm := (s0 + s1) / 2.0
 			var um := (f0 + f1) / 2.0 * (w0 + w1) / 2.0
-			Models.road_mark(m, "kin" if plaza else h.mark, point(sm, um), 0.9, right(sm), forward(sm), r)
+			Models.road_mark(m, "kin" if plaza else h.mark, point(sm, um), 0.68, right(sm), forward(sm), r)
 	for side in [-1.0, 1.0]:
 		var e0: float = side * w0 / 2.0
 		var e1: float = side * w1 / 2.0
@@ -560,6 +604,19 @@ func _road_row(m: Mesher, c: Chunk, s0: float, h: Dictionary, r: RandomNumberGen
 			m.decal(pivot + along * 0.47, pivot + across, pivot - along * 0.47, pivot - across, h.accent.darkened(0.34))
 			pivot.y += 0.006
 			m.decal(pivot + along * 0.24, pivot + across * 0.55, pivot - along * 0.24, pivot - across * 0.55, Models.FLAME_CORE)
+			# Double stone edging and a jade ribbon frame the playable area.
+			var rim0 := point(s0, e0, CURB_H + 0.093)
+			var rim1 := point(s1, e1, CURB_H + 0.093)
+			var x0: Vector3 = right(s0) * side
+			var x1: Vector3 = right(s1) * side
+			m.decal(rim0, rim0 + x0 * 0.066, rim1 + x1 * 0.066, rim1, Models.FLAME_CORE)
+			rim0 -= x0 * 0.009
+			rim1 -= x1 * 0.009
+			m.decal(rim0 - Vector3.UP * 0.09, rim1 - Vector3.UP * 0.09,
+					rim1 - Vector3.UP * 0.28, rim0 - Vector3.UP * 0.28, Color("#247E79"), false, -x0)
+			var toe0 := point(s0, o0 - side * 0.054, CURB_H + 0.093)
+			var toe1 := point(s1, o1 - side * 0.054, CURB_H + 0.093)
+			m.decal(toe0, toe0 + x0 * 0.079, toe1 + x1 * 0.079, toe1, Models.STONE_LIGHT)
 		# The frieze on the outer face: a cinnabar band over a Maya-blue line.
 		for band in [[-1.15, -0.7, Models.CINNABAR], [-1.42, -1.3, Models.MAYA_BLUE]]:
 			var a := [point(s0, o0, band[0]), point(s0, o0 + side * 0.02, band[0]), point(s1, o1 + side * 0.02, band[0]), point(s1, o1, band[0])]
@@ -569,6 +626,15 @@ func _road_row(m: Mesher, c: Chunk, s0: float, h: Dictionary, r: RandomNumberGen
 ## A hole where road stones fell into the dark: black shaft walls going down.
 ## In the House of Fire it opens on lava, which glows even in the dark.
 func _pit(m: Mesher, s0: float, s1: float, f0: float, f1: float, w0: float, w1: float, lava := false) -> void:
+	# Teeth on the near lip break the silhouette before the dark shaft.
+	var p := point(s0, f0 * w0, 0.016)
+	var q0 := point(s0, f1 * w0, 0.016)
+	var ledge := -forward(s0) * 0.29
+	m.decal(p, q0, q0 + ledge, p + ledge, Color("#783332"))
+	for i in 3:
+		var middle := p.lerp(q0, (i + 0.5) / 3.0) + Vector3.UP * 0.006
+		var half := (q0 - p) * 0.135
+		m.decal(middle - half + ledge, middle, middle, middle + half + ledge, Models.GOLD, true)
 	var y0 := -2.2 if not lava else -1.1
 	var q := [point(s0, f0 * w0, y0), point(s0, f1 * w0, y0), point(s1, f1 * w1, y0), point(s1, f0 * w1, y0)]
 	var low := Vector3(0, -0.4, 0)
@@ -580,7 +646,7 @@ func _pit(m: Mesher, s0: float, s1: float, f0: float, f1: float, w0: float, w1: 
 		[point(s0, f0 * w0, y0), point(s0, f0 * w0 + t, y0), point(s1, f0 * w1 + t, y0), point(s1, f0 * w1, y0)],
 		[point(s0, f1 * w0 - t, y0), point(s0, f1 * w0, y0), point(s1, f1 * w1, y0), point(s1, f1 * w1 - t, y0)],
 	]
-	var lift := Vector3(0, -y0 - 0.3, 0)
+	var lift := Vector3(0, -y0 - 0.02, 0)
 	for wq in walls:
 		m.block([wq[0], wq[1], wq[2], wq[3], wq[0] + lift, wq[1] + lift, wq[2] + lift, wq[3] + lift], Color("#241612"), false, false)
 
@@ -594,6 +660,20 @@ func _decor(sides: Array, c: Chunk, h: Dictionary, r: RandomNumberGenerator) -> 
 					var kind := _pick(Themes.decor(DECOR, set_id, band[0]), r)
 					_place(sides[0] if side < 0.0 else sides[1], kind, s, side, r.randf_range(band[1], band[2]), r)
 				s += r.randf_range(band[3], band[4])
+	# Pairs along the curve, batched into the two banks. Keep the curb free
+	# beside gates, ambushes and slide beams. Never draw from the course RNG.
+	if c.index >= 0 and c.gates.is_empty() and c.jaguars.is_empty() and c.braziers.is_empty():
+		var at_s := c.s0 + 6.0
+		var open := true
+		for o in c.obstacles:
+			if o.kind == "lintel" and absf(o.s - at_s) < 3.2:
+				open = false
+		if open:
+			for index in 2:
+				var side := -1.0 if index == 0 else 1.0
+				var bank := point(at_s, side * (width(at_s) * 0.5 + CURB_W + 0.18))
+				var facing := Basis.looking_at(forward(at_s), Vector3.UP)
+				Models.waypost(sides[index], Models.at(bank, facing), h.accent, c.index % 3 == 1)
 	# A rhythmic outer canopy above the shorter ceibas. Deterministic offsets
 	# keep the road RNG and existing placement unchanged.
 	if set_id in ["jungle", "jaguars"]:

@@ -124,6 +124,18 @@ func _part(parent: Node3D, build: Callable) -> void:
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(mi)
 
+## Compress at the curb before springing. Reset the entire stance on
+## reuse, including the leg rotations left by the previous gallop.
+func crouch(t: float) -> void:
+	var load_amount := smoothstep(0.0, 0.8, t)
+	_body.position.y = 0.72 - 0.135 * load_amount
+	_body.rotation.x = -0.14 * load_amount
+	_head.rotation.x = 0.22 * load_amount
+	_tail.rotation.y = 0.44 * sin(t * TAU)
+	_tail_tip.rotation.x = -0.64 * load_amount
+	for i in 4:
+		_legs[i].rotation.x = (0.56 if i < 2 else -0.36) * load_amount
+
 ## Gallop: front and back legs move in pairs, the spine rocks, the tail lashes.
 func animate(delta: float, speed: float) -> void:
 	if frozen:

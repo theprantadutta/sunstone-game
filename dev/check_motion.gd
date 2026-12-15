@@ -245,6 +245,60 @@ class TestRun:
 			_process(1.0 / 60)
 		return y == 0.0 and vy == 0.0 and _force_blaze == -1.0
 
+	func check_jaguar_warning(hz: int) -> bool:
+		_go_title()
+		_start_run()
+		_intro_t = 1.0
+		amb = 0.0
+		light_r = 0.0
+		_lights.clear()
+		s = 0.0
+		x = world.center(s)
+		speed = 10.0
+		_update_camera(-1.0)
+		var dt := 1.0 / hz
+		_add_jaguar(world.point(18.0, 3.95))
+		var j: Dictionary = _jags.back()
+		_step_jaguars(dt, {}, {})
+		_mark_dangers()
+		if j.state != "crouch" or j.lane != 0 or ui.danger_signs.radius <= 0.0:
+			return false
+		var landing: Vector3 = j.to
+		_move(-1)
+		_add_jaguar(world.point(19.0, -3.95))
+		var partner: Dictionary = _jags.back()
+		for i in ceili((JAG_WARN + JAG_LEAP) * hz) + 3:
+			s += speed * dt
+			_step_lane(dt)
+			_step_jaguars(dt, {}, {})
+			if (i + 1) * dt < JAG_WARN - 0.0001 and j.state != "crouch":
+				return false
+			if partner.state != "wait" or j.to != landing or j.lane != 0:
+				return false
+		_mark_dangers()
+		if j.state != "road" or _lane != -1 or ui.danger_signs.radius > 0.0:
+			return false
+		# A late arrival cannot skip the warning. Light during a fresh
+		# wind-up cancels the attack and removes the landing marker.
+		_go_title()
+		_start_run()
+		amb = 0.0
+		light_r = 0.0
+		_lights.clear()
+		s = 0.0
+		speed = 10.0
+		_add_jaguar(world.point(9.0, 3.95))
+		_add_jaguar(world.point(18.0, -3.95))
+		j = _jags.back()
+		_step_jaguars(dt, {}, {})
+		if _jags.front().state != "wait" or j.state != "crouch":
+			return false
+		_light_c = j.pos
+		light_r = 6.0
+		_step_jaguars(dt, {}, {})
+		_mark_dangers()
+		return j.state == "wait" and j.frozen and ui.danger_signs.radius == 0.0
+
 	func check_pickups() -> bool:
 		var pool := _sparks.duplicate()
 		if pool.is_empty():
@@ -357,6 +411,12 @@ func _check() -> void:
 		push_error("Pickup reuse or battery saver check failed")
 		quit(1)
 		return
+	for rate in [30, 60, 120]:
+		if not game.check_jaguar_warning(rate):
+			push_error("Jaguar warning, sidestep or freeze failed at %d Hz" % rate)
+			quit(1)
+			return
+	print("Jaguar warning, paired dodge, late spawn and freeze passed at 30/60/120 Hz")
 	if not game.check_gestures():
 		push_error("Gesture ownership, flare or curb feedback failed")
 		quit(1)
