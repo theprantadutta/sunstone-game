@@ -13,6 +13,10 @@ const CINNABAR_DEEP := Color("#7A1D17")
 const MAYA_BLUE := Color("#3FA7B5")
 const OCHRE := Color("#E3A82F") ## the sun, sun-drops
 const OCHRE_LIGHT := Color("#FFE3A0")
+const PLUM := Color("#201637")
+const GOLD := Color("#FFCA43")
+const IVORY := Color("#FFFAE6")
+const JADE := Color("#49E5D1")
 const NIGHT := Color("#0B0E24") ## the dim behind an open page
 
 static var _display: FontFile
@@ -376,13 +380,18 @@ class GlyphButton:
 		texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
 
 	func _ready() -> void:
-		var color := UiKit.STUCCO if kind == Kind.PRIMARY else UiKit.INK
+		var color := UiKit.IVORY if kind == Kind.PRIMARY else UiKit.INK
 		_label = UiKit.label(tr(text), UiKit.display_font(), font_size, color)
 		_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		add_child(_label)
 		resized.connect(_layout)
+		_set_shadow()
 		_layout()
+
+	func _set_shadow() -> void:
+		_label.label_settings.shadow_color = Color("#A62A28") if kind == Kind.PRIMARY else Color.TRANSPARENT
+		_label.label_settings.shadow_offset = Vector2(0, 3)
 
 	## Switches primary/secondary in place (tabs), without rebuilding.
 	func set_kind(k: Kind) -> void:
@@ -391,7 +400,8 @@ class GlyphButton:
 		kind = k
 		if _label:
 			# The colour lives in the label's settings (which beat theme colours).
-			_label.label_settings.font_color = UiKit.STUCCO if kind == Kind.PRIMARY else UiKit.INK
+			_label.label_settings.font_color = UiKit.IVORY if kind == Kind.PRIMARY else UiKit.INK
+			_set_shadow()
 		queue_redraw()
 
 	func _layout() -> void:
@@ -404,17 +414,28 @@ class GlyphButton:
 
 	func _draw() -> void:
 		var h := size.y - DEPTH
+		if kind == Kind.PRIMARY:
+			var r := Rect2(0, DEPTH - 2.0 if _down else 0.0, size.x, h)
+			UiKit.enamel(self, r, Color("#FF8740"), Color("#E73932"), 2.0 if _down else DEPTH)
+			if size.x >= 300 and _label.get_minimum_size().x < size.x - 146:
+				for side in [-1.0, 1.0]:
+					var c := r.get_center() + Vector2(side * (size.x / 2.0 - 42.0), 0)
+					for k in 2:
+						var tip := c + Vector2(side * (8.0 - k * 13.0), 0)
+						var points := PackedVector2Array([tip + Vector2(-side * 9, -12), tip, tip + Vector2(-side * 9, 12)])
+						draw_polyline(points, Color(UiKit.IVORY, 0.95 - 0.45 * k), 5.0, true)
+			return
 		var seed := int(size.x) + kind * 13
 		var base := UiKit.glyph_block(Rect2(Vector2(0, DEPTH), Vector2(size.x, h)), seed)
 		draw_colored_polygon(base, UiKit.INK)
 		var face_rect := Rect2(Vector2(0, DEPTH - 2.0 if _down else 0.0), Vector2(size.x, h))
 		var face := UiKit.glyph_block(face_rect, seed)
-		UiKit.draw_paper(self, face, UiKit.CINNABAR.lightened(0.12) if kind == Kind.PRIMARY else Color.WHITE)
+		UiKit.draw_paper(self, face)
 		UiKit.draw_ink(self, face, UiKit.INK, 5.0)
 		var inner := UiKit.glyph_block(face_rect.grow(-10), seed + 5, 0.6)
-		UiKit.draw_ink(self, inner, Color(UiKit.STUCCO, 0.55) if kind == Kind.PRIMARY else UiKit.CINNABAR, 2.0)
+		UiKit.draw_ink(self, inner, UiKit.CINNABAR, 2.0)
 		# Affixes: the small dotted marks scribes set beside a main sign.
-		var dot := Color(UiKit.STUCCO, 0.85) if kind == Kind.PRIMARY else UiKit.CINNABAR
+		var dot := UiKit.CINNABAR
 		if face_rect.size.x < 260.0: # no room beside the label on narrow buttons
 			return
 		for side in [-1.0, 1.0]:
@@ -439,6 +460,20 @@ class GlyphButton:
 		_down = v
 		_layout()
 		queue_redraw()
+
+## Smooth vertical colour across a glyph silhouette. Shared by the controls
+## on the live world, leaving the paper and ink inside pages intact.
+static func enamel(ci: CanvasItem, r: Rect2, top: Color, bottom: Color, depth: float) -> void:
+	var edge := glyph_block(r, 0, 0.0)
+	var colors := PackedColorArray()
+	for p in edge:
+		colors.append(top.lerp(bottom, clampf((p.y - r.position.y) / r.size.y, 0.0, 1.0)))
+	var base := glyph_block(Rect2(r.position + Vector2(0, depth), r.size), 0, 0.0)
+	ci.draw_colored_polygon(base, bottom.darkened(0.42))
+	draw_ink(ci, base, PLUM, 6.0)
+	ci.draw_polygon(edge, colors)
+	draw_ink(ci, edge, PLUM, 4.0)
+	draw_ink(ci, glyph_block(r.grow(-5), 0, 0.0), Color(IVORY, 0.65), 2.5)
 
 # ========================================================= icon button ===
 
@@ -467,12 +502,13 @@ class GlyphIcon:
 
 	func _draw() -> void:
 		var h := size.y - DEPTH
-		draw_colored_polygon(UiKit.glyph_block(Rect2(Vector2(0, DEPTH), Vector2(size.x, h)), 31), UiKit.INK)
 		var r := Rect2(Vector2(0, DEPTH - 1.0 if _down else 0.0), Vector2(size.x, h))
-		var face := UiKit.glyph_block(r, 31)
-		UiKit.draw_paper(self, face)
-		UiKit.draw_ink(self, face, UiKit.INK, 4.0)
-		UiKit.draw_ink(self, UiKit.glyph_block(r.grow(-8), 33, 0.5), UiKit.CINNABAR, 1.6)
+		var tint := UiKit.IVORY
+		match icon:
+			Icon.DAILY, Icon.RANKS: tint = Color("#FFD66B")
+			Icon.MARKET, Icon.GLYPHS: tint = Color("#72E4D8")
+			Icon.OFFERINGS, Icon.RECORDS: tint = Color("#FFAD78")
+		UiKit.enamel(self, r, UiKit.IVORY, tint, 1.0 if _down else DEPTH)
 		var c := r.get_center()
 		match icon:
 			Icon.PAUSE:
@@ -549,7 +585,8 @@ class GlyphIcon:
 		if badge:
 			var bc := Vector2(r.end.x - 10, r.position.y + 10)
 			draw_circle(bc, 11.0, UiKit.INK, true, -1.0, true)
-			draw_circle(bc, 8.0, UiKit.CINNABAR, true, -1.0, true)
+			draw_circle(bc, 8.5, Color("#FF3A53"), true, -1.0, true)
+			draw_circle(bc + Vector2(-2, -3), 2.5, UiKit.IVORY, true, -1.0, true)
 
 	func _gui_input(event: InputEvent) -> void:
 		if event is InputEventScreenTouch or event is InputEventMouseButton:
@@ -658,7 +695,8 @@ class GlyphTile:
 		if state == "earned":
 			var bc := Vector2(size.x - 12, 12)
 			draw_circle(bc, 11.0, UiKit.INK, true, -1.0, true)
-			draw_circle(bc, 8.0, UiKit.CINNABAR, true, -1.0, true)
+			draw_circle(bc, 8.5, Color("#FF3A53"), true, -1.0, true)
+			draw_circle(bc + Vector2(-2, -3), 2.5, UiKit.IVORY, true, -1.0, true)
 
 	var _down := false
 
@@ -854,12 +892,10 @@ class Countdown:
 
 # ============================================================ wordmark ===
 
-## The title, as a codex heading: a strip of bark paper ruled in cinnabar, the
-## name inked in two colours (red printed a hair off the black), and the k'in
-## sun glyph rising above it. The strip unrolls once when the title appears.
+## The title opens from the k'in glyph carried over from the splash.
 class Wordmark:
 	extends Control
-	## How the sun glyph appears: grown in with the strip, held back (the
+	## How the sun glyph appears: grown in with the wings, held back (the
 	## launch splash is carrying it here), or already in place.
 	enum Sun { GROW, HIDDEN, PLACED }
 	var sun := Sun.GROW
@@ -886,42 +922,45 @@ class Wordmark:
 	func _draw() -> void:
 		if sun == Sun.HIDDEN:
 			return
-		var e := 1.0 - pow(1.0 - _t, 3.0)
-		var strip := Rect2(Vector2(20, 130), Vector2(600, 150))
-		var w := strip.size.x * e
-		var unrolled := Rect2(Vector2(strip.get_center().x - w / 2.0, strip.position.y), Vector2(maxf(w, 40.0), strip.size.y))
-		var edge := UiKit.torn(unrolled, 41)
-		var shadow := PackedVector2Array()
-		for p in edge:
-			shadow.append(p + Vector2(0, 8))
-		draw_colored_polygon(shadow, Color(0, 0, 0, 0.35))
-		UiKit.draw_paper(self, edge)
-		UiKit.draw_rule(self, unrolled.position + Vector2(14, 16), Vector2(unrolled.end.x - 14, unrolled.position.y + 16), UiKit.CINNABAR, 4.0, 3)
-		UiKit.draw_rule(self, Vector2(unrolled.position.x + 14, unrolled.end.y - 16), unrolled.end - Vector2(14, 16), UiKit.CINNABAR, 4.0, 5)
-		if _t > 0.35:
-			var a := clampf((_t - 0.35) / 0.4, 0.0, 1.0)
-			var font := UiKit.display_font()
-			var fs := 88
-			var text := "Sunstone"
-			var tw := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-			var pos := Vector2(strip.get_center().x - tw / 2.0, strip.position.y + 112)
-			draw_string(font, pos + Vector2(4, 4), text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(UiKit.CINNABAR, a))
-			draw_string(font, pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(UiKit.INK, a))
-		# The sun glyph above the strip, with twenty count marks around it.
-		var s := clampf((_t - 0.15) / 0.6, 0.0, 1.0)
-		if sun == Sun.HIDDEN:
-			s = 0.0
-		elif sun == Sun.PLACED:
-			s = 1.0
+		var font := UiKit.display_font()
+		var c := Vector2(320, 96)
+		var s := 1.0 if sun == Sun.PLACED else smoothstep(0.0, 0.48, _t)
+		# Stepped jade wings unfold behind the sun.
+		var spread := smoothstep(0.05, 0.55, _t)
+		if spread > 0.01:
+			for side in [-1.0, 1.0]:
+				for j in 3:
+					var y := 74.0 + j * 18.0
+					var end := (153.0 - j * 27.0) * spread
+					var a := Vector2(320 + side * 38, y)
+					var b := a + Vector2(side * end, 0)
+					draw_line(a, b, UiKit.PLUM, 20, true)
+					draw_line(a, b - Vector2(side * 4, 0), UiKit.JADE if j != 1 else UiKit.GOLD, 11, true)
 		if s > 0.0:
-			var c := Vector2(strip.get_center().x, 96)
-			var r := 58.0 * (0.7 + 0.3 * s)
+			var r := 58.0 * s
+			draw_circle(c, r + 6, UiKit.PLUM, true, -1.0, true)
 			for k in 20:
-				var ang := TAU * k / 20.0 - PI / 2.0
-				var d := Vector2(cos(ang), sin(ang))
-				draw_line(c + d * (r + 8), c + d * (r + 22), UiKit.INK, 8.0, true)
-				draw_line(c + d * (r + 9), c + d * (r + 21), UiKit.OCHRE, 4.0, true)
-			UiKit.draw_kin(self, c, r, 1.0, 4.0)
+				var d := Vector2.from_angle(TAU * k / 20.0)
+				draw_line(c + d * (r + 4), c + d * (r + 22), UiKit.PLUM, 10.0, true)
+				draw_line(c + d * (r + 7), c + d * (r + 19), UiKit.GOLD, 5.0, true)
+			UiKit.draw_kin(self, c, r, 1.0, 4.0, false)
+		var reveal := smoothstep(0.12, 0.55, _t)
+		if reveal <= 0.0:
+			return
+		var text := "SUNSTONE"
+		var fs := 88
+		while font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > 604:
+			fs -= 1
+		var pos := Vector2(0, 209 + 24 * (1.0 - reveal))
+		draw_string_outline(font, pos + Vector2(0, 8), text, HORIZONTAL_ALIGNMENT_CENTER, 640, fs, 22, Color(UiKit.PLUM, reveal))
+		draw_string_outline(font, pos, text, HORIZONTAL_ALIGNMENT_CENTER, 640, fs, 18, Color(UiKit.PLUM, reveal))
+		draw_string(font, pos + Vector2(0, 6), text, HORIZONTAL_ALIGNMENT_CENTER, 640, fs, Color("#EE6928", reveal))
+		draw_string(font, pos, text, HORIZONTAL_ALIGNMENT_CENTER, 640, fs, Color("#FFDA55", reveal))
+		draw_string(font, pos - Vector2(0, 3), text, HORIZONTAL_ALIGNMENT_CENTER, 640, fs, Color(UiKit.IVORY, reveal))
+		var sub := Vector2(0, pos.y + 51)
+		var subtitle := "D U S K   R U N"
+		draw_string_outline(font, sub, subtitle, HORIZONTAL_ALIGNMENT_CENTER, 640, 28, 12, Color(UiKit.PLUM, reveal))
+		draw_string(font, sub, subtitle, HORIZONTAL_ALIGNMENT_CENTER, 640, 28, Color(UiKit.GOLD, reveal))
 
 # ============================================================ sun meter ===
 
@@ -943,21 +982,32 @@ class SunMeter:
 		texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
 
 	func _process(delta: float) -> void:
+		if not is_visible_in_tree():
+			return
 		_t += delta
-		queue_redraw()
+		var count := ceili(light * 20.0 - 0.001)
+		var animated := light < 0.72 or gap < 14.0
+		if animated or _was_animated or count != _last_count:
+			_last_count = count
+			_was_animated = animated
+			queue_redraw()
+
+	var _last_count := -1
+	var _was_animated := false
 
 	func _draw() -> void:
 		var c := Vector2(size.x / 2.0, 66)
 		var r := 36.0
+		draw_circle(c, 62, Color(UiKit.PLUM, 0.92), true, -1, true)
+		draw_arc(c, 62, 0, TAU, 64, Color(UiKit.IVORY, 0.55), 2, true)
 		var lit := ceili(light * 20.0 - 0.001)
 		for k in 20:
 			var ang := TAU * k / 20.0 - PI / 2.0
 			var d := Vector2(cos(ang), sin(ang))
 			if k < lit:
-				draw_line(c + d * (r + 6), c + d * (r + 22), UiKit.INK, 9.0, true)
-				draw_line(c + d * (r + 7), c + d * (r + 21), UiKit.OCHRE, 4.5, true)
+				draw_line(c + d * (r + 6), c + d * (r + 20), UiKit.GOLD if light >= cost else Color("#FF664A"), 7.0, true)
 			else:
-				draw_line(c + d * (r + 9), c + d * (r + 18), Color(UiKit.INK, 0.55), 4.0, true)
+				draw_line(c + d * (r + 9), c + d * (r + 18), Color("#615879"), 5.0, true)
 		if cost > 0.0:
 			# Below this mark a tap only fizzles.
 			var ka := TAU * ceilf(cost * 20.0) / 20.0 - PI / 2.0
@@ -1000,20 +1050,20 @@ class DropGlyph:
 			draw_colored_polygon(UiKit.ellipse(c + Vector2(cos(a), sin(a)) * r * 0.4, r * 0.33, r * 0.2, a, 12), UiKit.OCHRE_LIGHT)
 		draw_arc(c, r, 0.0, TAU, 28, UiKit.INK, 3.0, true)
 
-## A slip of paper with an inked line of text — for small notes over the world.
-## With [maya] >= 0 the number is also written in Maya numerals at the right.
-class PaperSlip:
+## The balance and best score over the live title scene.
+class ScoreChip:
 	extends Control
 	var text := ""
 	var maya := -1
+	var balance := false
 	var _label: Label
 
-	func _init() -> void:
+	func _init(is_balance := false) -> void:
+		balance = is_balance
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
-		texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
 
 	func _ready() -> void:
-		_label = UiKit.label("", UiKit.text_font(900), 28, UiKit.INK)
+		_label = UiKit.label("", UiKit.text_font(900), 28, UiKit.IVORY)
 		_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		add_child(_label)
@@ -1024,25 +1074,23 @@ class PaperSlip:
 		text = t
 		maya = m
 		if _label:
-			_label.text = tr(t)
-			_label.position = Vector2(14, 0)
-			_label.size = Vector2(size.x - 28.0 - (44.0 if m >= 0 else 0.0), size.y)
+			var left := 52.0 if balance else 14.0
+			var width := size.x - left - (54.0 if m >= 0 else 14.0)
+			_label.text = t
+			_label.label_settings.font_size = 28
+			UiKit.fit(_label, width, 14)
+			_label.position = Vector2(left, 0)
+			_label.size = Vector2(width, size.y)
 		queue_redraw()
 
 	func _draw() -> void:
-		var r := Rect2(Vector2.ZERO, size)
-		var edge := UiKit.torn(r, 57, 1.4)
-		var shadow := PackedVector2Array()
-		for p in edge:
-			shadow.append(p + Vector2(0, 6))
-		draw_colored_polygon(shadow, Color(0, 0, 0, 0.3))
-		UiKit.draw_paper(self, edge)
-		UiKit.draw_rule(self, Vector2(10, 7), Vector2(size.x - 10, 7), UiKit.CINNABAR, 2.5, 9)
-		UiKit.draw_rule(self, Vector2(10, size.y - 7), Vector2(size.x - 10, size.y - 7), UiKit.CINNABAR, 2.5, 11)
+		var face := UiKit.glyph_block(Rect2(Vector2.ZERO, size), 0, 0.0)
+		draw_colored_polygon(face, Color(UiKit.PLUM, 0.87))
+		UiKit.draw_ink(self, face, Color(UiKit.GOLD, 0.7), 2.0)
 		if maya >= 0:
-			var u := 4.5
-			var h := UiKit.maya_height(maya, u)
-			UiKit.draw_maya_number(self, Vector2(size.x - 46.0, (size.y - h) / 2.0), maya, u, UiKit.CINNABAR)
+			var unit := 4.0
+			var h := UiKit.maya_height(maya, unit)
+			UiKit.draw_maya_number(self, Vector2(size.x - 44, (size.y - h) / 2.0), maya, unit, UiKit.GOLD)
 
 # =============================================================== toggle ===
 

@@ -24,7 +24,7 @@ const DEFAULT_LOOK := {
 	"build": 1.0, "fem": false, "blush": true, "freckles": false,
 }
 
-const SHIRT := Color("#2F8A6E") # jade
+const SHIRT := Color("#23AC94") # jade
 const SCARF := Color("#D2402F") # cinnabar
 const TROUSERS := Color("#D8C49A")
 const SHOE := Color("#5A3622")
@@ -95,8 +95,8 @@ func _ready() -> void:
 			m.capsule(Models.at(Vector3(0, -0.25, 0)), 0.056, 0.064, 0.27, _col("trousers", TROUSERS))
 			# A big rounded shoe with a pale sole.
 			var shoe := _col("shoe", SHOE)
-			m.ellipsoid(Models.at(Vector3(0, -0.27, -0.04)), Vector3(0.078, 0.062, 0.125), shoe, 6, 10)
-			m.ellipsoid(Models.at(Vector3(0, -0.315, -0.04)), Vector3(0.082, 0.022, 0.13), Color("#EFE3C8"), 4, 10, false))
+			m.ellipsoid(Models.at(Vector3(0, -0.27, -0.04)), Vector3(0.088, 0.072, 0.14), shoe, 6, 10)
+			m.ellipsoid(Models.at(Vector3(0, -0.315, -0.04)), Vector3(0.092, 0.024, 0.145), Color("#EFE3C8"), 4, 10, false))
 		hips.append(hip)
 		knees.append(knee)
 	_hip_l = hips[0]; _hip_r = hips[1]
@@ -115,16 +115,19 @@ func _ready() -> void:
 		var pack := _col("pack", PACK)
 		m.ellipsoid(Models.at(Vector3(0, 0.24, 0.15)), Vector3(0.135, 0.15, 0.075), pack, 6, 10)
 		m.ellipsoid(Models.at(Vector3(0, 0.34, 0.165)), Vector3(0.13, 0.04, 0.07), pack.darkened(0.25), 4, 10)
-		m.capsule(Models.at(Vector3(-0.17, 0.42, 0.15), Basis(Vector3.FORWARD, -PI / 2.0)), 0.045, 0.045, 0.34, Color("#5E8A44"), 8)
+		m.capsule(Models.at(Vector3(-0.17, 0.42, 0.15), Basis(Vector3.FORWARD, PI / 2.0)), 0.045, 0.045, 0.34, Color("#5E8A44"), 8)
 		for x in [-0.08, 0.08]:
 			m.box(Models.at(Vector3(x, 0.26, -0.135), Basis(Vector3.RIGHT, 0.12)), Vector3(0.035, 0.3, 0.02), STRAP, false, false)
+			m.box(Models.at(Vector3(x, 0.255, -0.153)), Vector3(0.049, 0.024, 0.015), Models.GOLD, false, false)
+		m.ellipsoid(Models.at(Vector3(0, 0.30, 0.224)), Vector3(0.033, 0.033, 0.012), Models.GOLD, 4, 8, false)
 		# The scarf, a fat roll round the neck with a tail flying behind.
 		var sc := _col("scarf", SCARF)
-		m.ellipsoid(Models.at(Vector3(0, 0.43, 0)), Vector3(0.11, 0.045, 0.1), sc, 4, 12)
+		m.ellipsoid(Models.at(Vector3(0, 0.423, 0)), Vector3(0.154, 0.056, 0.148), sc, 4, 12)
 		m.capsule(Models.at(Vector3(0.05, 0.42, 0.06), Basis(Vector3.RIGHT, 1.9)), 0.03, 0.02, 0.2, sc, 6))
 
 	# --- head ---
 	_head = _joint(_torso, Vector3(0, 0.43, 0))
+	_head.scale = Vector3.ONE * 1.21
 	_part(_head, _key("head", [str(look), _col("hat", HAT), _col("band", HAT_BAND)]), func(m: Mesher): _build_head(m))
 	_lids = Node3D.new()
 	_head.add_child(_lids)
@@ -138,9 +141,9 @@ func _ready() -> void:
 	var shoulders: Array[Node3D] = []
 	var elbows: Array[Node3D] = []
 	for side in [-1.0, 1.0]:
-		var sh := _joint(_torso, Vector3(0.175 * side * build, 0.36, 0))
+		var sh := _joint(_torso, Vector3(0.19 * side * build, 0.36, 0))
 		_part(sh, _key("upper", [_col("shirt", SHIRT)]), func(m: Mesher):
-			m.capsule(Models.at(Vector3(0, -0.2, 0)), 0.045, 0.058, 0.22, _col("shirt", SHIRT)))
+			m.capsule(Models.at(Vector3(0, -0.2, 0)), 0.054, 0.066, 0.22, _col("shirt", SHIRT)))
 		var el := _joint(sh, Vector3(0, -0.18, 0))
 		var holds_stone: bool = side > 0
 		_part(el, _key("fore", [_col("shirt", SHIRT), skin, side, _col("gem", Models.GOLD)]), func(m: Mesher):
@@ -183,7 +186,7 @@ func _on_face(t: float, phi: float, out := 0.0) -> Transform3D:
 	var outward := (_head_point(t, phi, 0.01) - _head_point(t, phi, 0.0)).normalized()
 	var east := (_head_point(t, phi + 0.05) - _head_point(t, phi - 0.05)).normalized()
 	var x := (east - outward * east.dot(outward)).normalized()
-	var up := outward.cross(x).normalized()
+	var up := x.cross(outward).normalized()
 	return Transform3D(Basis(x, up, -outward), p)
 
 func _build_head(m: Mesher) -> void:
@@ -205,10 +208,10 @@ func _build_head(m: Mesher) -> void:
 	var eye_col: Color = _l("eyes")
 	for side in [-1.0, 1.0]:
 		var xf := _on_face(0.53, side * 0.36, 0.004)
-		m.ellipsoid(xf, Vector3(0.042, 0.052, 0.012), EYE_WHITE, 5, 12, false)
-		m.ellipsoid(xf.translated_local(Vector3(side * -0.003, -0.008, -0.008)), Vector3(0.024, 0.031, 0.008), eye_col, 4, 12, false)
-		m.ellipsoid(xf.translated_local(Vector3(side * -0.003, -0.009, -0.013)), Vector3(0.012, 0.015, 0.005), DARK, 3, 10, false)
-		m.ellipsoid(xf.translated_local(Vector3(side * 0.006 - 0.003, 0.006, -0.017)), Vector3(0.009, 0.01, 0.004), EYE_WHITE, 3, 8, false)
+		m.ellipsoid(xf, Vector3(0.049, 0.058, 0.012), EYE_WHITE, 5, 12, false)
+		m.ellipsoid(xf.translated_local(Vector3(side * -0.003, -0.008, -0.008)), Vector3(0.032, 0.038, 0.008), eye_col, 4, 12, false)
+		m.ellipsoid(xf.translated_local(Vector3(side * -0.003, -0.009, -0.013)), Vector3(0.019, 0.023, 0.005), DARK, 3, 10, false)
+		m.ellipsoid(xf.translated_local(Vector3(side * 0.006 - 0.003, 0.006, -0.017)), Vector3(0.011, 0.012, 0.004), EYE_WHITE, 3, 8, false)
 		m.ellipsoid(xf.translated_local(Vector3(side * -0.011, -0.02, -0.016)), Vector3(0.004, 0.004, 0.003), EYE_WHITE, 2, 6, false)
 		if fem:
 			# Lashes: three little strokes at the outer corner.
@@ -303,7 +306,7 @@ func _build_hat(m: Mesher) -> void:
 			m.ellipsoid(hx, Vector3(0.31, 0.022, 0.29), hat, 3, 20)
 			m.ellipsoid(hx.translated_local(Vector3(0, 0.075, 0)), Vector3(0.16, 0.1, 0.145), hat, 6, 16)
 			m.ellipsoid(hx.translated_local(Vector3(0, 0.155, 0)), Vector3(0.045, 0.02, 0.09), hat.darkened(0.2), 3, 10, false) # the crease
-			m.ellipsoid(hx.translated_local(Vector3(0, 0.03, 0)), Vector3(0.166, 0.032, 0.152), _col("band", HAT_BAND), 3, 16)
+			m.ellipsoid(hx.translated_local(Vector3(0, 0.03, 0)), Vector3(0.185, 0.036, 0.17), _col("band", HAT_BAND), 3, 16)
 		"cap":
 			m.ellipsoid(Models.at(top + Vector3(0, -0.01, 0)), Vector3(0.215, 0.13, 0.205), hat, 6, 14)
 			m.ellipsoid(Models.at(top + Vector3(0, -0.03, -0.2), Basis(Vector3.RIGHT, 0.15)), Vector3(0.15, 0.018, 0.12), hat.darkened(0.15), 3, 12)
@@ -312,7 +315,7 @@ func _build_hat(m: Mesher) -> void:
 			m.ellipsoid(Models.at(top + Vector3(0, -0.07, 0)), Vector3(0.225, 0.04, 0.215), _col("band", HAT_BAND), 3, 14)
 			m.ellipsoid(Models.at(top + Vector3(0, 0.15, 0)), Vector3(0.05, 0.05, 0.05), Color.WHITE, 4, 8)
 		"santa":
-			m.ellipsoid(Models.at(top + Vector3(0, -0.06, 0)), Vector3(0.23, 0.05, 0.22), Color.WHITE, 3, 14)
+			m.ellipsoid(Models.at(top + Vector3(0, -0.025, 0)), Vector3(0.244, 0.055, 0.236), Color.WHITE, 6, 18)
 			m.capsule(Models.at(top + Vector3(0, -0.04, 0), Basis(Vector3.RIGHT, 0.5)), 0.2, 0.03, 0.34, Color("#C8202A"), 12)
 			m.ellipsoid(Models.at(top + Vector3(0, 0.22, 0.2)), Vector3(0.05, 0.05, 0.05), Color.WHITE, 4, 8)
 		"band":
@@ -383,6 +386,9 @@ func animate(delta: float, run_speed: float) -> void:
 		_sh_r.rotation.x = lerpf(_sh_r.rotation.x, 2.95, raise)
 		_el_r.rotation.x = lerpf(_el_r.rotation.x, 0.12, raise)
 		_torso.rotation.z = lerpf(0.0, -0.08, raise)
+	# Open the carrying arm out around the hat, keeping the stone clear of the face.
+	_sh_r.rotation.z = 0.12 + 0.59 * smoothstep(1.6, 2.85, _sh_r.rotation.x)
+	_sh_l.rotation.z = -0.12
 	if _squash > 0.0:
 		_squash = maxf(_squash - delta * 6.0, 0.0)
 		var dip := sin(_squash * PI) * 0.09
@@ -414,7 +420,7 @@ func _target(delta: float, run_speed: float) -> PackedFloat32Array:
 			_hold_up = minf(_hold_up + delta * 1.5, 1.0)
 			return PackedFloat32Array([0.0, 0.0, 0.04, 0.04,
 				0.15, lerpf(0.2, 2.9, _hold_up), 0.2, lerpf(0.4, 0.1, _hold_up),
-				0.95 + sin(_phase) * 0.012, 0.0, 0.04, 0.0])
+				0.95 + sin(_phase) * 0.026, 0.0, 0.04, 0.0])
 		Pose.RUN:
 			_hold_up = 0.0
 			# Short cartoon legs take quick steps.
@@ -427,7 +433,7 @@ func _target(delta: float, run_speed: float) -> PackedFloat32Array:
 			var kr := maxf(0.0, c) * 1.6 + 0.18
 			return PackedFloat32Array([s * 0.85, -s * 0.85, kl, kr,
 				-s * 0.9, s * 0.9, 1.2, 1.2,
-				0.93 + absf(s) * 0.07, 0.0, -0.18, s * 0.13])
+				0.93 + s * s * 0.085, 0.0, -0.18, s * 0.13])
 		Pose.JUMP:
 			return PackedFloat32Array([1.2, 0.55, 1.95, 1.3,
 				2.2, 1.9, 0.5, 0.5,

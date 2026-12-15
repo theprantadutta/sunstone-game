@@ -14,28 +14,24 @@ dawn readable at a glance, and make the end of a run land.
 
 ## The world — the codex comes alive where there is light
 
-The 3D world is drawn as a codex page, not as a lit 3D scene:
+The road changes from warm pigment to indigo as the sun goes down.
 
-- **Light paints, darkness is bare paper.** Inside a circle of light (the
-  Sunstone, a brazier, the dusk and dawn floods) the world is in full codex
-  colour. Outside it, it is bare indigo night paper with pale chalk lines.
-  The light circle has a freehand cinnabar rim where it meets the dark.
-- **Ink outlines on everything** — black in the light, pale in the dark. Even
-  line weight on screen.
-- **Flat shading:** three hard bands from one fixed sun. No real-time lights,
-  no shadows, no bloom, no realistic sky.
-- **Things that are light always show:** flames, the Sunstone, sun-drops,
-  jaguar and bat eyes, lava. That's how you read the dark.
-- **Every House has its own world:** earth colour, paving, road marks, curb
-  colour, scenery set and floating motes (fireflies, ash, snow, embers).
-- **Paper grain** over the whole view.
+- The edge of the Sunstone's light is a soft gold ring. The road outside it
+  retains pale outlines and a trace of each House's colours. The stone's
+  charge still determines how far ahead you can see.
+- Warm sunlight, cool shadows and a narrow rim define the runner. A soft
+  contact shadow shrinks during jumps. The materials use no shadow maps.
+- A gradient sky, scattered stars and layered silhouettes of distant
+  temples give the horizon depth. The title sun and clouds sit behind the plaza.
+- Flames, sun-drops, the Sunstone, eyes and lava remain bright in the dark.
+- Each House has its own paving, road marks, curbs, scenery and drifting
+  motes. A light paper grain on scenery stays fixed to the screen.
 
 ## Identity — the Codex
 
-Every screen is a page from a Maya codex: the folding books Maya scribes painted
+Menus take their shapes from Maya codices, the folding books scribes painted
 on lime-stucco-coated bark paper, in black ink and red, divided into registers by
-red rules, their words written in squared glyph blocks. Nothing here is a stock
-game UI element; if it could be in any other mobile game, it doesn't belong.
+red rules, their words written in squared glyph blocks.
 
 ## Palette — codex pigments
 
@@ -43,8 +39,12 @@ game UI element; if it could be in any other mobile game, it doesn't belong.
 |---|---|---|
 | Stucco | `#EFE3C8` | the page (always with the bark-paper texture) |
 | Ink | `#1B1410` | linework, text on paper, the stamp edge under buttons |
-| Cinnabar | `#B8322A` | register rules, page frames, the primary action, danger |
-| Ochre | `#E3A82F` | the sun: the k'in glyph, count marks, sun-drops |
+| Cinnabar | `#B8322A` | register rules, page frames, danger |
+| Ochre | `#E3A82F` | sun glyph and sun-drops |
+| Gold | `#FFCA43` | meter marks and the way to dawn |
+| Plum | `#201637` | score backdrops, callouts and outlines |
+| Jade | `#49E5D1` | wings on the title |
+| Coral | `#FF8740` to `#E73932` | primary buttons |
 | Maya blue | `#3FA7B5` | painted temple bands in the world |
 | Night | `#0B0E24` | the dim behind an open page |
 
@@ -64,7 +64,7 @@ game UI element; if it could be in any other mobile game, it doesn't belong.
 - **Glyph block** — the squared, puffy cartouche glyphs are written in: rounded
   corners, gently bulging sides, thick ink outline, inner rule, dotted affixes.
   Every button is one. It stands on its own ink edge and stamps down into it.
-  Primary: cinnabar with stucco lettering. Secondary: paper with ink lettering.
+  Primary buttons have coral enamel and ivory lettering. Secondary buttons keep paper and ink.
 - **Rule** — a freehand cinnabar line between registers of a page.
 - **k'in** — the Maya sun/day sign, a four-petalled flower in a round cartouche.
   The brand mark, the light meter, the sun-drop, the settings "on" state.
@@ -74,25 +74,24 @@ game UI element; if it could be in any other mobile game, it doesn't belong.
 
 The live 3D world is always the background.
 
-- **Title:** the codex strip with the k'in sun and "Sunstone" in two-colour ink
-  (red printed a hair off the black) up top; the explorer raising the stone on
-  the temple steps; the Run glyph block low, with the best distance on a paper
-  slip beneath it. Settings (bar-and-dot sliders) top-right.
-- **HUD:** "Night N" top-left, the House under it, then sun-drops and metres;
-  the **sun meter** top centre — the k'in glyph ringed by twenty count marks
-  that go dark as the light drains, a cinnabar ring beating when it's failing,
-  and a jaguar's eyes opening beneath it as one wakes nearby. Pause top-right.
-  Under them, the **way to dawn**: a dotted road with a tick at each House and
-  the runner's little sun on it. Entering a House, a codex slip names it.
+- **Title** pairs a winged sun and raised lettering with the explorer on
+  the temple plaza. The coral Run button sits above the best score and
+  the six menu glyphs. The balance and settings sit in the top corners.
+- **HUD** groups the night, House and metres on the left, with sun-drops
+  and pause on the right. The central sun meter has twenty gold marks.
+  Low light triggers a red pulse and the pack's eyes open as it closes in.
+  A gold track shows progress to dawn. House names appear below the track
+  and fade before the next stretch of road.
 - **Results:** a page unfolds: the night and House it ended in, what ended the
   run, the distance in both numeral systems, sun-drops gathered, best, then Run
   again / Home.
 
 ## Motion
 
-Two orchestrated moments: the title strip unrolling as the sun glyph rises, and
-the results page unfolding before the distance is counted out. Everything else
-answers touch: buttons stamp down, pages unfold, a flare bursts warm white.
+The splash sun settles into the title as jade wings unfold. The camera sweeps
+around the runner at launch, looks into curves and follows part of a jump.
+Sun-drop counts pop on collection. The results page unfolds before the
+distance is counted out. Buttons press into their rims.
 
 ## Copy
 

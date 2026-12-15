@@ -2,8 +2,8 @@ class_name Models
 ## Every 3D asset in the underworld, written into a [Mesher] at a transform.
 ## No imported models: shapes and pigments are tuned here. The colours are
 ## codex pigments (stucco, cinnabar, ochre, Maya blue) plus the stuff of each
-## House of Xibalba. Codex shading turns them flat and banded, and the ink
-## line comes for free from the Mesher.
+## House of Xibalba. The shared shader gives them cool shadows and warm
+## highlights, with ink outlines for shapes that need them.
 ##
 ## Convention: a transform's origin sits on the ground the thing stands on,
 ## +Y up, and the side that matters faces -Z (down the road, toward the
@@ -568,16 +568,10 @@ static func start_temple(m: Mesher, xf: Transform3D) -> void:
 		serpent_head(m, sub(xf, Vector3(side * 2.4, 0, -0.2)))
 		brazier(m, sub(xf, Vector3(side * 5.5, 0, -1.0)), int(side * 7))
 
-## The painted sky behind the temple, seen from the title: flat registers of
-## colour from the glowing horizon up to the coming night, a huge setting k'in
-## sun, and scrolled clouds. Built facing -Z at [xf]; drawn unshaded.
+## The k'in sun and cloud scrolls over the temple, facing -Z.
 static func sky(m: Mesher, xf: Transform3D) -> void:
-	var bands := Themes.sky()
-	var h := 11.0
-	for i in bands.size():
-		m.box(sub(xf, Vector3(0, -8.0 + i * h + h / 2.0, 0)), Vector3(260.0, h + 0.05, 0.5), bands[i], false, false)
 	# The sun, half sunk behind the horizon of the world.
-	var sx := -21.0 # beside the temple, as the title camera sees it
+	var sx := -38.0 # beside the temple, as the title camera sees it
 	var sun := sub(xf, Vector3(sx, 12.0, -1.0), Basis(Vector3.RIGHT, PI / 2.0))
 	m.prism(sun, 15.0, 15.0, 0.3, 32, Color("#FFE7A6"), false, Color(0, 0, 0, 0), false)
 	m.prism(sub(sun, Vector3(0, 0.31, 0)), 12.5, 12.5, 0.3, 32, Color("#F7C65C"), false, Color(0, 0, 0, 0), false)
@@ -651,7 +645,7 @@ static func gift(m: Mesher, xf: Transform3D, seed: int) -> void:
 static func coin_mesh() -> ArrayMesh:
 	var m := Mesher.new()
 	var upright := Basis(Vector3.RIGHT, PI / 2.0)
-	m.prism(Transform3D(upright, Vector3(0, 0, -0.06)), 0.3, 0.3, 0.12, 10, GOLD)
+	m.prism(Transform3D(upright, Vector3(0, 0, -0.06)), 0.3, 0.3, 0.12, 16, GOLD, true)
 	for face in [-1.0, 1.0]:
 		for k in 4:
 			var a := PI / 4.0 + k * PI / 2.0

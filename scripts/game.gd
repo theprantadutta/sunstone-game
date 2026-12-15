@@ -23,7 +23,7 @@ const FLARE_CD := 0.45 ## seconds before the next flare
 const FLARE_R := 11.0 ## metres of light at the height of a flare...
 const FLARE_AHEAD := 8.0 ## ...centred this far down the road
 const GLOW := 2.1 ## the stone's own light, times the House's ember radius
-const LANE_EASE := 17.0 ## how fast he crosses to a new lane
+const LANE_EASE := 20.0 ## how fast he crosses to a new lane
 const JUMP_V := 8.0 ## m/s up: a 1.2 m, 0.6 s leap
 const GRAVITY := 26.0
 const DIVE_V := -18.0 ## swiping down in the air drops him like a stone
@@ -58,14 +58,14 @@ const MOTES := {
 	"knives": [Color("#FF8A6A"), 0.1, 0.06], "cold": [Color("#FFFFFF"), -0.9, 0.08],
 	"fire": [Color("#FFA040"), 0.9, 0.07],
 }
-const CAM_UP := 6.6
-const CAM_BACK := 6.6
-const CAM_AHEAD := 10.0
+const CAM_UP := 4.85
+const CAM_BACK := 6.1
+const CAM_AHEAD := 8.0
 const SWIPE_MIN := [0.03, 0.045, 0.07] ## of the screen's short side, a swipe at each sensitivity (light, normal, firm)
 const TAP_MAX_T := 0.3 ## seconds: a touch shorter than this, that didn't swipe, flares
-const NIGHT_BG := Color("#0E1230")
-const DUSK_BG := Color("#B9765A")
-const DAWN_BG := Color("#E7AE72")
+const NIGHT_BG := Color("#35366C")
+const DUSK_BG := Color("#FFAC73")
+const DAWN_BG := Color("#FFD991")
 
 var state := State.TITLE
 
@@ -141,10 +141,13 @@ var _lights := PackedVector4Array()
 var _strings := {} ## trail id → drops taken from it
 var _motes: CPUParticles3D
 var _mote_set := ""
+var _shadow: MeshInstance3D
 var _halo: MeshInstance3D
 var _halo_mat: StandardMaterial3D
 var _env: Environment
 var _cam_x := 0.0
+var _cam_lift := 0.0
+var _cam_turn := 0.0
 var _title_t := 0.0
 var _intro_t := 1.0
 var _shake := 0.0
@@ -381,6 +384,7 @@ func _reset_run() -> void:
 	_lane_from = 0
 	_u = 0.0
 	_slide_t = 0.0
+	_slide_queued = false
 	_flare_t = 0.0
 	_flare_cd = 0.0
 	_stumble_t = 99.0
@@ -412,6 +416,9 @@ func _reset_run() -> void:
 	_act_t = -9.0
 	_touch_index = -1
 	_cam_x = 0.0
+	_cam_lift = 0.0
+	_cam_turn = 0.0
+	_shake = 0.0
 	runner.rotation = Vector3.ZERO
 	runner.raise = 0.0
 	for n in _pack_nodes:
@@ -423,6 +430,7 @@ func _go_title() -> void:
 	_reset_run()
 	state = State.TITLE
 	_title_t = 0.0
+	_set_motes("jungle")
 	runner.pose = RunnerModel.Pose.IDLE
 	_place_runner()
 	ui.show_title(save)
@@ -771,7 +779,7 @@ func _step_run(delta: float) -> void:
 	var want := clampf(_flare_t / 0.6, 0.0, 1.0)
 	if _force_blaze >= 0.0:
 		want = _force_blaze
-	blaze += (want - blaze) * minf(1.0, delta * (12.0 if want > blaze else 3.0))
+	blaze = lerpf(blaze, want, 1.0 - exp(-delta * (13.4 if want > blaze else 3.08)))
 
 	# The light drains by itself; flares spend it in lumps.
 	if s > 0.0 and not at.dawn and not dashing:
@@ -793,7 +801,7 @@ func _step_run(delta: float) -> void:
 
 	# His lane, the leap and the slide.
 	var old_x := x
-	_u += (World.lane_u(_lane) - _u) * minf(1.0, delta * LANE_EASE)
+	_u = lerpf(_u, World.lane_u(_lane), 1.0 - exp(-delta * LANE_EASE))
 	x = world.point(s, _u).x
 	if dashing:
 		y = lerpf(y, DASH_Y, 1.0 - exp(-4.0 * delta))
@@ -805,8 +813,9 @@ func _step_run(delta: float) -> void:
 		_force_blaze = -1.0
 		vy = -0.01 # fall back to the road
 	if not dashing and (y > 0.0 or vy > 0.0 or vy < 0.0):
+		# Exact constant-acceleration step so a hitch doesn't shorten the leap.
+		y += (vy - 0.5 * GRAVITY * delta) * delta
 		vy -= GRAVITY * delta
-		y += vy * delta
 		if y <= 0.0:
 			y = 0.0
 			vy = 0.0
@@ -815,7 +824,7 @@ func _step_run(delta: float) -> void:
 				_slide_queued = false
 				_slide()
 	_slide_t = maxf(_slide_t - delta, 0.0)
-	if s < _slide_hold:
+	if _slide_hold > 0.0 and s < _slide_hold:
 		_slide_t = maxf(_slide_t, 0.15)
 	if _jump_at > 0.0 and s >= _jump_at:
 		_jump_at = 0.0
@@ -865,7 +874,7 @@ func _step_run(delta: float) -> void:
 	_update_camera(delta)
 	_push_codex()
 	ui.set_run_numbers(int(distance), coins)
-	ui.set_night(at.n, tr(h.name), at.t, at.dawn)
+	ui.set_night(at.n, h.name, at.t, at.dawn)
 	ui.set_light(light, 1.0 - amb / AMB_FULL, minf(_nearest_jaguar(), _pack + 1.0))
 
 ## Entering a House, or dawn: a banner, a sound, and on the first nights a hint.
@@ -875,6 +884,7 @@ func _check_houses(at: Dictionary, h: Dictionary) -> void:
 		return
 	var first := _house_key == ""
 	_house_key = key
+	_set_motes(h.decor)
 	if _tour:
 		_events.append("house")
 	if at.dawn:
@@ -1436,7 +1446,10 @@ func _push_codex() -> void:
 		_lights[i] = cands[i] if i < cands.size() else Vector4.ZERO
 	var day := clampf(amb / AMB_FULL, 0.0, 1.0)
 	var at := Nights.locate(maxf(s, 0.0))
-	var bg := NIGHT_BG.lerp(DAWN_BG if at.dawn else DUSK_BG, day * 0.85)
+	var bg := NIGHT_BG.lerp(DAWN_BG if at.dawn else DUSK_BG, day)
+	_sky.position = camera.position
+	_sky_material.set_shader_parameter("horizon", bg)
+	_sky_material.set_shader_parameter("day", day)
 	_env.background_color = bg
 	# A flare throws the circle of light down the road.
 	_light_c = Vector3(x, 0.0, -s) + world.forward(maxf(s, 0.0)) * FLARE_AHEAD * blaze
@@ -1469,6 +1482,17 @@ func _make_halo() -> void:
 	_halo.material_override = _halo_mat
 	_halo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_halo)
+	# A soft contact shadow anchors him to the road without a shadow map.
+	var shadow_mat := StandardMaterial3D.new()
+	shadow_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	shadow_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	shadow_mat.albedo_texture = tex
+	shadow_mat.albedo_color = Color("#291028", 0.8)
+	_shadow = MeshInstance3D.new()
+	_shadow.mesh = PlaneMesh.new()
+	_shadow.material_override = shadow_mat
+	_shadow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_shadow)
 
 ## Motes drifting in the air around the road: fireflies, ash, snow, embers —
 ## whatever the House breathes. They glow, so they show in the dark.
@@ -1515,8 +1539,6 @@ func _set_motes(set_id: String) -> void:
 
 func _place_motes() -> void:
 	_motes.global_position = Vector3(x, 1.6, -s - 7.0)
-	if s > 0.0:
-		_set_motes(Nights.house(s, world.seed).decor)
 
 ## The Sunstone's glow in his hand: small embers low at his side, a blaze held
 ## high.
@@ -1524,10 +1546,13 @@ func _place_halo(_delta: float) -> void:
 	_halo.global_position = runner.stone_global()
 	var size := lerpf(0.9, 2.6, blaze) * (0.35 + 0.65 * light)
 	if state == State.TITLE:
-		size = 1.6
+		size = 1.15
 	elif state == State.DYING or state == State.OFFER or state == State.RESULTS:
 		size = 0.4
 	_halo.scale = Vector3.ONE * size
+	_shadow.visible = not _fell and (y <= 0.0 or not world.in_pit(x, -s))
+	_shadow.position = Vector3(x, 0.022, -s)
+	_shadow.scale = Vector3(0.65, 1.0, 0.54) * (1.0 - clampf(y * 0.3, 0.0, 0.7))
 
 # --------------------------------------------------------------- input ---
 
@@ -1709,25 +1734,36 @@ func _place_runner(delta := -1.0) -> void:
 
 # --------------------------------------------------------------- camera ---
 
-## High and behind: the road unrolls up the screen and the circle of light
-## around him is always in view. It drifts toward him, not all the way, so
-## steering reads as movement. [delta] < 0 snaps.
+## Ease toward the lane, anticipate the bend and follow a fraction of a jump.
+## At dash height lift the whole shot so the landing is still in view.
 func _chase(delta: float) -> Array:
-	var want := lerpf(world.center(maxf(s, 0.0)), x, 0.7)
-	_cam_x = want if delta < 0.0 else lerpf(_cam_x, want, 1.0 - exp(-4.0 * delta))
-	var base := Vector3(_cam_x, 0.0, -s)
-	return [base + Vector3(0.0, CAM_UP, CAM_BACK), base + Vector3(0.0, 0.0, -CAM_AHEAD)]
+	var center := world.center(s)
+	var want := lerpf(center, x, 0.58)
+	var turn := (world.center(s + CAM_AHEAD) - center) * 0.65
+	var lift := maxf(y * 0.19, y - 1.35)
+	var ease := 1.0 if delta < 0.0 else 1.0 - exp(-5.0 * delta)
+	# A double swipe or a fast bend can outrun a plain follow spring.
+	# Keep some room on screen outside the runner even at maximum speed.
+	_cam_x = clampf(lerpf(_cam_x, want, ease), x - 2.05, x + 2.05)
+	_cam_turn = lerpf(_cam_turn, turn, ease)
+	_cam_lift = lerpf(_cam_lift, lift, ease)
+	# Pivot about the runner so steering into a bend never pushes him to the edge.
+	var base := Vector3(_cam_x, _cam_lift, -s)
+	var turn_offset := _cam_turn * CAM_BACK / CAM_AHEAD
+	return [base + Vector3(-turn_offset, CAM_UP, CAM_BACK), base + Vector3(_cam_turn, 0, -CAM_AHEAD)]
 
 ## Dev: `files/dev_face` puts the title camera right at his face.
 var _dev_face := FileAccess.file_exists("user://dev_face")
 
 ## The title shot: low, in front of him, the temple rising behind.
 func _title_shot() -> Array:
-	var sway := sin(_title_t * 0.3) * 0.6
-	var base := Vector3(0.0, 0.0, -s)
+	var sway := sin(_title_t * 0.36) * 0.17
+	var base := Vector3(x, 0.0, -s)
 	if _dev_face:
 		return [base + Vector3(0.2, 1.55, -1.0), base + Vector3(0.0, 1.5, 0.0)]
-	return [base + Vector3(0.9 + sway * 0.6, 1.5, -3.9), base + Vector3(-0.1, 1.45, 2.0)]
+	var viewport := get_viewport().get_visible_rect().size
+	var zoom := maxf(1.0, viewport.aspect() * 1.61)
+	return [base + Vector3(0.74 + sway, 1.17, -3.5 * zoom), base + Vector3(0, 0.88, 0)]
 
 func _update_camera(delta: float) -> void:
 	var shot: Array
@@ -1738,7 +1774,14 @@ func _update_camera(delta: float) -> void:
 		if _intro_t < 1.0:
 			var t := _intro_t * _intro_t * (3.0 - 2.0 * _intro_t)
 			var from := _title_shot()
-			shot = [from[0].lerp(shot[0], t) + Vector3(0, sin(PI * t) * 2.0, 0), from[1].lerp(shot[1], t)]
+			# Sweep around his shoulder. A straight blend crosses the runner and
+			# turns the camera almost vertically down halfway through the shot.
+			var arc := sin(PI * t)
+			# Aim at the runner's plane throughout the swing. Interpolating
+			# distant aim points makes him slide from edge to edge on screen.
+			var aim: Vector3 = shot[0].lerp(shot[1], CAM_BACK / (CAM_BACK + CAM_AHEAD))
+			shot = [from[0].lerp(shot[0], t) + Vector3(3.6, 0.7, 0) * arc,
+				from[1].lerp(aim, t)]
 	camera.position = shot[0]
 	camera.look_at(shot[1])
 
@@ -1747,7 +1790,7 @@ func _apply_shake(delta: float) -> void:
 		return
 	_shake = maxf(_shake - delta * 1.6, 0.0)
 	var m := _shake * _shake * 0.35
-	camera.position += Vector3(randf_range(-m, m), randf_range(-m, m), randf_range(-m, m))
+	camera.position += Vector3(sin(_time * 51.0), sin(_time * 67.0), 0.0) * m
 
 # ----------------------------------------------------------- environment ---
 
@@ -1768,24 +1811,55 @@ func _make_environment() -> void:
 	# separate full-screen layer cost a whole pass of fill on big phones).
 	# 256 px of grain per tile at the UI's scale.
 	var ui_scale := get_viewport().get_visible_rect().size.x / 720.0
-	Codex.set_grain(_grain_texture(), 0.0 if FileAccess.file_exists("user://perf_nograin") else 1.0, 256.0 * maxf(ui_scale, 1.0) * float(DisplayServer.screen_get_size().x) / get_viewport().get_visible_rect().size.x)
+	Codex.set_grain(_grain_texture(), 0.0 if FileAccess.file_exists("user://perf_nograin") else 0.25, 256.0 * maxf(ui_scale, 1.0) * float(DisplayServer.screen_get_size().x) / get_viewport().get_visible_rect().size.x)
 	_build_sky()
 
-## The painted sky behind the temple (seen from the title shot), in the
-## colours of the season.
+## A single far shell, kept centred on the camera. The base of the gradient
+## matches the fog colour used to hide scenery and the far end of the road.
 var _sky: MeshInstance3D
+var _sky_material: ShaderMaterial
 func _build_sky() -> void:
-	if _sky:
-		_sky.queue_free()
-	var sky := Mesher.new()
-	Models.sky(sky, Models.at(Vector3(0, 0, 110)))
-	_sky = sky.to_instance()
-	var sky_mat := StandardMaterial3D.new()
-	sky_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	sky_mat.vertex_color_use_as_albedo = true
-	sky_mat.vertex_color_is_srgb = true
-	_sky.material_override = sky_mat
-	add_child(_sky)
+	if not _sky:
+		_sky = MeshInstance3D.new()
+		var dome := SphereMesh.new()
+		dome.radius = 112.0
+		dome.height = 224.0
+		dome.flip_faces = true
+		_sky.mesh = dome
+		_sky.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_sky_material = ShaderMaterial.new()
+		_sky_material.shader = preload("res://scripts/sky.gdshader")
+		_sky_material.set_shader_parameter("ridges", _ridgeline())
+		_sky.material_override = _sky_material
+		add_child(_sky)
+		var sky := Mesher.new()
+		Models.sky(sky, Models.at(Vector3(0, 0, 81)))
+		var sun := sky.to_instance()
+		var mat := StandardMaterial3D.new()
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.vertex_color_use_as_albedo = true
+		mat.vertex_color_is_srgb = true
+		sun.material_override = mat
+		add_child(sun)
+	var bands := Themes.sky()
+	_sky_material.set_shader_parameter("sunset", bands[3])
+	_sky_material.set_shader_parameter("zenith", bands[7])
+
+## Two layers of hills and stepped temples in one lookup along the horizon.
+## Generated once, with no extra geometry or random numbers from the run.
+static func _ridgeline() -> Texture2D:
+	var img := Image.create(1024, 1, false, Image.FORMAT_RG8)
+	for i in img.get_width():
+		var u := 2.0 * i / img.get_width() - 1.0
+		var far := 0.45 + 0.13 * sin(u * 22.0) + 0.09 * sin(u * 42.0) + 0.025 * cos(u * 137.0)
+		var close := 0.22 + 0.07 * cos(u * 33.0) + 0.035 * sin(u * 70.0)
+		for center in [-0.72, -0.29, 0.18, 0.55]:
+			var offset := absf(u - center)
+			var step := floorf(offset / 0.018)
+			var peak := 0.76 if offset < 0.023 else 0.7 - step * 0.076
+			close = maxf(close, peak)
+		img.set_pixel(i, 0, Color(far, close, 0))
+	return ImageTexture.create_from_image(img)
 
 ## White paper with the fibres and specks of beaten bark: multiplied over the
 ## world it leaves colours alone and adds the grain.

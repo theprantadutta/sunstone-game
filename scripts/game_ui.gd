@@ -38,7 +38,7 @@ var _top := 28.0 ## below the status bar / camera cutout
 
 var _title: Control
 var _wordmark: UiKit.Wordmark
-var _best: UiKit.PaperSlip
+var _best: UiKit.ScoreChip
 var _hud: Control
 var _distance: Label ## "Night 2"
 var _house: Label
@@ -62,7 +62,7 @@ var push: Push ## set by the game: the Settings switch and the ask page
 var _daily: Control
 var _glyphs: Control
 var _offerings: Control
-var _bank: UiKit.PaperSlip
+var _bank: UiKit.ScoreChip
 var _menu_icons := {} ## page name → GlyphIcon, for badges
 var _market: Control
 var _market_body: Control
@@ -98,44 +98,46 @@ class MayaNumber:
 	func _draw() -> void:
 		UiKit.draw_maya_number(self, Vector2.ZERO, value, unit, color)
 
-## The way to dawn across the top of the HUD: a dotted road, the stretch
-## already run inked in ochre, a tick where each House begins, the little sun
-## of the runner on it, and "Dawn" at the end.
+## The way to dawn. Gold marks the distance run and each dot starts a House.
 class DawnTrack:
 	extends Control
 	var t := 0.0
 	var dawn := false
+	var _word: Label
+
+	func _ready() -> void:
+		_word = UiKit.label(tr("Dawn"), UiKit.text_font(900), 22, UiKit.IVORY, 5, UiKit.PLUM)
+		_word.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		UiKit.fit(_word, 150, 14)
+		add_child(_word)
+		GameUI._pin(_word, GameUI.TOP_RIGHT, Rect2(-166, -12, 160, 36))
+
 	func _init() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 	func set_progress(v: float, at_dawn: bool) -> void:
 		if absf(v - t) > 0.001 or at_dawn != dawn:
 			t = v
-			dawn = at_dawn
+			if at_dawn != dawn:
+				dawn = at_dawn
+				_word.label_settings.font_color = UiKit.GOLD if dawn else UiKit.IVORY
 			queue_redraw()
 	func _draw() -> void:
 		var y := size.y - 14.0
 		var x0 := 6.0
 		var x1 := size.x - 6.0
-		var x := 0.0
-		while x < x1 - x0:
-			draw_line(Vector2(x0 + x, y), Vector2(x0 + minf(x + 10.0, x1 - x0), y), Color(UiKit.STUCCO, 0.35), 4.0, true)
-			x += 18.0
+		var start := Vector2(x0, y)
+		var end := Vector2(x1, y)
+		draw_line(start, end, UiKit.PLUM, 14.0, true)
+		draw_line(start, end, Color("#686799"), 6.0, true)
 		var xp := lerpf(x0, x1, clampf(t, 0.0, 1.0))
-		draw_line(Vector2(x0, y), Vector2(xp, y), UiKit.INK, 9.0, true)
-		draw_line(Vector2(x0, y), Vector2(xp, y), UiKit.OCHRE, 5.0, true)
+		draw_line(start, Vector2(xp, y), UiKit.GOLD, 7.0, true)
 		for f in [1.0 / 3.0, 2.0 / 3.0]:
 			var hx := lerpf(x0, x1, f)
-			draw_line(Vector2(hx, y - 10), Vector2(hx, y + 10), Color(UiKit.STUCCO, 0.8), 3.0, true)
-		var font := UiKit.text_font(900)
-		var word := tr("Dawn")
-		var fs := 22
-		while fs > 14 and font.get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > 150:
-			fs -= 1
-		draw_string_outline(font, Vector2(x1 - 160, y - 16), word, HORIZONTAL_ALIGNMENT_RIGHT, 160, fs, 8, UiKit.INK)
-		draw_string(font, Vector2(x1 - 160, y - 16), word, HORIZONTAL_ALIGNMENT_RIGHT, 160, fs, UiKit.OCHRE_LIGHT if dawn else UiKit.STUCCO)
-		UiKit.draw_kin(self, Vector2(xp, y), 13.0, 1.0, 3.0)
+			draw_circle(Vector2(hx, y), 9.0, UiKit.PLUM, true, -1, true)
+			draw_circle(Vector2(hx, y), 5.5, UiKit.GOLD if t >= f else UiKit.IVORY, true, -1, true)
+		UiKit.draw_kin(self, Vector2(xp, y), 16.0, 1.0, 3.0, false)
 
-## A slip of codex that names the House you just entered, then fades.
+## A short callout that names the House you just entered, then fades.
 class Banner:
 	extends Control
 	var _title := ""
@@ -163,25 +165,20 @@ class Banner:
 			modulate.a = 0.0
 	func _draw() -> void:
 		var r := Rect2(Vector2.ZERO, size)
-		var edge := UiKit.torn(r, 71, 1.6)
-		var shadow := PackedVector2Array()
-		for p in edge:
-			shadow.append(p + Vector2(0, 8))
-		draw_colored_polygon(shadow, Color(0, 0, 0, 0.32))
-		UiKit.draw_paper(self, edge)
-		UiKit.draw_rule(self, Vector2(14, 10), Vector2(size.x - 14, 10), UiKit.CINNABAR, 3.0, 31)
-		UiKit.draw_rule(self, Vector2(14, size.y - 10), Vector2(size.x - 14, size.y - 10), UiKit.CINNABAR, 3.0, 37)
+		var face := UiKit.glyph_block(r, 0, 0.0)
+		draw_colored_polygon(face, Color(UiKit.PLUM, 0.89))
+		UiKit.draw_ink(self, face, Color(UiKit.GOLD, 0.85), 2.0)
 		var big := UiKit.display_font()
 		var small := UiKit.text_font(900)
 		# Shrunk to fit: House names run long in some languages.
-		var bs := 42
+		var bs := 34
 		while bs > 22 and big.get_string_size(_title, HORIZONTAL_ALIGNMENT_LEFT, -1, bs).x > size.x - 40:
 			bs -= 1
 		var ss := 26
 		while ss > 16 and small.get_string_size(_sub, HORIZONTAL_ALIGNMENT_LEFT, -1, ss).x > size.x - 40:
 			ss -= 1
-		draw_string(big, Vector2(0, size.y * 0.52), _title, HORIZONTAL_ALIGNMENT_CENTER, size.x, bs, UiKit.INK)
-		draw_string(small, Vector2(0, size.y * 0.52 + 44), _sub, HORIZONTAL_ALIGNMENT_CENTER, size.x, ss, UiKit.CINNABAR)
+		draw_string(big, Vector2(0, size.y * 0.46), _title, HORIZONTAL_ALIGNMENT_CENTER, size.x, bs, UiKit.IVORY)
+		draw_string(small, Vector2(0, size.y * 0.46 + 36), _sub, HORIZONTAL_ALIGNMENT_CENTER, size.x, ss, UiKit.GOLD)
 
 func _ready() -> void:
 	layer = 10
@@ -356,21 +353,42 @@ func _hide_all() -> void:
 
 # ---------------------------------------------------------------- title ---
 
+## Keep text readable over bright scenery without a screen-sized overlay.
+func _shade(parent: Control, bottom: bool) -> void:
+	var grad := Gradient.new()
+	grad.set_color(0, Color(UiKit.NIGHT, 0.0))
+	grad.set_color(1, Color(UiKit.NIGHT, 0.96 if bottom else 0.74))
+	var tex := GradientTexture2D.new()
+	tex.gradient = grad
+	tex.width = 2
+	tex.height = 128
+	tex.fill_from = Vector2(0, 0 if bottom else 1)
+	tex.fill_to = Vector2(0, 1 if bottom else 0)
+	var rect := TextureRect.new()
+	rect.texture = tex
+	rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(rect)
+	if bottom:
+		_pin(rect, Rect2(0, 1, 1, 0), Rect2(0, -500, 0, 500))
+	else:
+		_pin(rect, Rect2(0, 0, 1, 0), Rect2(0, 0, 0, _top + 265))
+
 func _build_title() -> void:
 	_title = _layer()
+	_shade(_title, true)
 	_wordmark = UiKit.Wordmark.new()
 	_title.add_child(_wordmark)
 	_pin(_wordmark, TOP_CENTER, Rect2(-320, _top + 6, 640, 300))
 
 	var run := UiKit.GlyphButton.new(tr("Run"), UiKit.GlyphButton.Kind.PRIMARY)
-	run.font_size = 48
+	run.font_size = 54
 	_title.add_child(run)
-	_pin(run, BOTTOM_CENTER, Rect2(-200, -400, 400, 128))
+	_pin(run, BOTTOM_CENTER, Rect2(-210, -400, 420, 120))
 	run.pressed.connect(func(): run_pressed.emit())
 
-	_best = UiKit.PaperSlip.new()
+	_best = UiKit.ScoreChip.new()
 	_title.add_child(_best)
-	_pin(_best, BOTTOM_CENTER, Rect2(-200, -254, 400, 70))
+	_pin(_best, BOTTOM_CENTER, Rect2(-170, -258, 340, 58))
 
 	# The menu: one glyph per page of the codex, labelled underneath.
 	var menu := [
@@ -390,14 +408,14 @@ func _build_title() -> void:
 		_pin(b, BOTTOM_CENTER, Rect2(x0 + gap * i - 42, -158, 84, 84))
 		b.pressed.connect(item[2])
 		_menu_icons[item[1]] = b
-		var l := UiKit.label(tr(item[1]), UiKit.text_font(900), 22, UiKit.STUCCO, 8)
+		var l := UiKit.label(tr(item[1]), UiKit.text_font(900), 22, UiKit.IVORY, 4, UiKit.PLUM)
 		UiKit.fit(l, 110.0, 14) # translations run longer than the gap between icons
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		_title.add_child(l)
 		_pin(l, BOTTOM_CENTER, Rect2(x0 + gap * i - 58, -70, 116, 34))
 
-	# The sun-drops you hold, on a paper slip top-left.
-	_bank = UiKit.PaperSlip.new()
+	# The sun-drops you hold.
+	_bank = UiKit.ScoreChip.new(true)
 	_title.add_child(_bank)
 	_pin(_bank, TOP_LEFT, Rect2(24, _top + 8, 200, 64))
 	var bank_glyph := UiKit.DropGlyph.new(30)
@@ -435,7 +453,7 @@ func show_title(save: SaveData) -> void:
 
 ## Bank and menu badges: what's waiting since you last looked.
 func _refresh_title() -> void:
-	_bank.set_text("      %s" % UiKit.thousands(_save.bank))
+	_bank.set_text(UiKit.thousands(_save.bank))
 	_menu_icons["Offerings"].badge = _save.offering_ready(MayaCalendar.today_local())
 	_menu_icons["Glyphs"].badge = Glyphs.unclaimed(_save) > 0
 	var today := MayaCalendar.today_utc()
@@ -445,24 +463,26 @@ func _refresh_title() -> void:
 
 func _build_hud() -> void:
 	_hud = _layer()
-	_distance = UiKit.label(tr("Night %d") % 1, UiKit.display_font(), 46, UiKit.STUCCO, 12)
+	_shade(_hud, false)
+	_distance = UiKit.label("", UiKit.display_font(), 40, UiKit.IVORY, 6, UiKit.PLUM)
 	_hud.add_child(_distance)
-	_pin(_distance, TOP_LEFT, Rect2(28, _top - 4, 320, 70))
-	_house = UiKit.label("", UiKit.text_font(900), 24, UiKit.OCHRE_LIGHT, 8)
+	_pin(_distance, TOP_LEFT, Rect2(28, _top, 240, 60))
+	_house = UiKit.label("", UiKit.text_font(900), 24, UiKit.GOLD, 4, UiKit.PLUM)
 	_hud.add_child(_house)
-	_pin(_house, TOP_LEFT, Rect2(30, _top + 58, 300, 36))
-
-	var glyph := UiKit.DropGlyph.new(30)
-	_hud.add_child(glyph)
-	_pin(glyph, TOP_LEFT, Rect2(32, _top + 100, 30, 30))
-	_drops = UiKit.label("0", UiKit.text_font(900), 30, UiKit.OCHRE_LIGHT, 10)
-	_hud.add_child(_drops)
-	_pin(_drops, TOP_LEFT, Rect2(70, _top + 92, 90, 44))
-	_metres = UiKit.label(tr("%s m") % "0", UiKit.text_font(900), 26, UiKit.STUCCO, 8)
+	_pin(_house, TOP_LEFT, Rect2(30, _top + 58, 244, 36))
+	_metres = UiKit.label("", UiKit.text_font(900), 30, UiKit.IVORY, 4, UiKit.PLUM)
 	_hud.add_child(_metres)
-	_pin(_metres, TOP_LEFT, Rect2(150, _top + 96, 180, 40))
+	_pin(_metres, TOP_LEFT, Rect2(30, _top + 95, 232, 44))
 
-	# During a daily dusk, the day's name sits under the sun-drops.
+	var glyph := UiKit.DropGlyph.new(34)
+	_hud.add_child(glyph)
+	_pin(glyph, TOP_RIGHT, Rect2(-238, _top + 24, 34, 34))
+	_drops = UiKit.label("", UiKit.text_font(900), 30, UiKit.GOLD, 5, UiKit.PLUM)
+	_drops.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_hud.add_child(_drops)
+	_pin(_drops, TOP_RIGHT, Rect2(-196, _top + 17, 82, 48))
+
+	# During a daily dusk, the day's name sits below the distance.
 	_day_tag = UiKit.label("", UiKit.text_font(900), 24, UiKit.OCHRE_LIGHT, 8)
 	_hud.add_child(_day_tag)
 	_pin(_day_tag, TOP_LEFT, Rect2(32, _top + 136, 300, 36))
@@ -482,8 +502,8 @@ func _build_hud() -> void:
 
 	_banner = Banner.new()
 	_hud.add_child(_banner)
-	# Below the stack of pops ("Close!", "Sun-string", at _top + 230..394).
-	_pin(_banner, TOP_CENTER, Rect2(-270, _top + 410, 540, 140))
+	# Above the vanishing point so the first hazard stays visible.
+	_pin(_banner, TOP_CENTER, Rect2(-260, _top + 242, 520, 104))
 
 	_hint = UiKit.HintStrip.new()
 	_hud.add_child(_hint)
@@ -521,23 +541,54 @@ func show_hud(day_name := "") -> void:
 	_day_tag.text = tr("Daily dusk: %s") % day_name if day_name != "" else ""
 	_day_tag.label_settings.font_size = 24
 	UiKit.fit(_day_tag, 300.0, 16)
+	_last_metres = -1
+	_last_drops = -1
+	_last_night = -1
+	_last_house = ""
 	_hud.visible = true
 
 func set_run_numbers(metres: int, drop_count: int) -> void:
-	_metres.text = tr("%s m") % UiKit.thousands(metres)
-	_drops.text = str(drop_count)
+	if metres != _last_metres:
+		_last_metres = metres
+		_metres.text = tr("%s m") % UiKit.thousands(metres)
+	if drop_count != _last_drops:
+		if drop_count > _last_drops and _last_drops >= 0:
+			if _pickup:
+				_pickup.kill()
+			_drops.pivot_offset = Vector2(0, 24)
+			_drops.scale = Vector2.ONE * 1.18
+			_pickup = _drops.create_tween()
+			_pickup.tween_property(_drops, "scale", Vector2.ONE, 0.21).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		_last_drops = drop_count
+		_drops.text = str(drop_count)
+		_drops.label_settings.font_size = 30
+		UiKit.fit(_drops, 74.0, 14)
+
+var _last_metres := -1
+var _last_drops := -1
+var _pickup: Tween
+var _last_night := -1
+var _last_house := ""
+var _at_dawn := false
 
 ## Which night, which House, and how far to dawn (0..1).
 func set_night(n: int, house: String, t: float, dawn: bool) -> void:
-	_distance.text = tr("Night %d") % n
-	_house.text = tr("The sun is rising") if dawn else tr(house)
-	_house.label_settings.font_size = 24
-	UiKit.fit(_house, 300.0, 16)
+	if n != _last_night:
+		_last_night = n
+		_distance.text = tr("Night %d") % n
+		_distance.label_settings.font_size = 40
+		UiKit.fit(_distance, 240.0, 16)
+	if house != _last_house or dawn != _at_dawn:
+		_last_house = house
+		_at_dawn = dawn
+		_house.text = tr("The sun is rising") if dawn else tr(house)
+		_house.label_settings.font_size = 24
+		UiKit.fit(_house, 244.0, 14)
 	_dawn.set_progress(1.0 if dawn else t, dawn)
 
 ## The launch: the boot splash's sun glyph (same image, same place) rises
 ## and settles into the title wordmark while the plum behind it fades away,
-## then the wordmark's strip unrolls beneath it. Holds a moment first so the
+## then the wings unfurl above the wordmark. Holds a moment first so the
 ## world's first frames are drawn behind the plum.
 func play_splash() -> void:
 	var layer := CanvasLayer.new()
@@ -611,7 +662,7 @@ func pop(text: String) -> void:
 	var l := UiKit.label(text, UiKit.display_font(), 34, UiKit.OCHRE_LIGHT, 10)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_hud.add_child(l)
-	_pin(l, TOP_CENTER, Rect2(-260, _top + 230 + 52 * (_pops_live % 3), 520, 60))
+	_pin(l, TOP_CENTER, Rect2(-260, _top + (370 if _banner._life > 0 else 240) + 52 * (_pops_live % 3), 520, 60))
 	_pops_live += 1
 	l.tree_exited.connect(func(): _pops_live = maxi(_pops_live - 1, 0))
 	l.pivot_offset = Vector2(260, 30)
