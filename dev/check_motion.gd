@@ -106,11 +106,22 @@ class TestRun:
 		return _sparks == pool
 
 	func check_costumes() -> bool:
+		var previous_face: ShaderMaterial
+		var hats := 0
 		for character in Themes.CHARACTERS:
 			var actor := Shop.dress(character.id, "", "own", "sun")
 			add_child(actor)
 			var skeleton := actor._rig
 			var ok := skeleton.get_bone_count() == 11
+			ok = ok and actor._face != previous_face
+			actor._blink_t = -0.085
+			actor.animate(0.0, 0.0)
+			ok = ok and is_equal_approx(actor._face.get_shader_parameter("blink"), 1.0)
+			if previous_face:
+				ok = ok and is_zero_approx(previous_face.get_shader_parameter("blink"))
+			actor.animate(0.1, 0.0)
+			ok = ok and is_zero_approx(actor._face.get_shader_parameter("blink"))
+			previous_face = actor._face
 			for mesh in skeleton.get_children():
 				ok = ok and mesh.skin.get_bind_count() == skeleton.get_bone_count()
 			for pose in RunnerModel.Pose.values():
@@ -119,10 +130,41 @@ class TestRun:
 				for i in skeleton.get_bone_count():
 					ok = ok and skeleton.get_bone_global_pose(i).is_finite()
 			actor.free()
+			for hat in Shop.HATS:
+				var dressed := Shop.dress(character.id, "", hat.id, "sun")
+				add_child(dressed)
+				dressed.animate(0.016, 0.0)
+				ok = ok and dressed._face.shader == previous_face.shader and dressed._face != previous_face
+				ok = ok and dressed.stone_global().is_finite()
+				dressed.free()
+				hats += 1
 			if not ok:
-				push_error("Invalid rig for %s" % character.id)
+				push_error("Rig, expression or costume failed for %s" % character.id)
 				return false
+		print("Checked %d runner and hat combinations" % hats)
 		return true
+
+	func check_creatures() -> bool:
+		var cat := JaguarModel.new()
+		cat.frozen = true
+		add_child(cat)
+		var start := cat._phase
+		cat.animate(0.1, 4.0)
+		var ok := not cat._eyes.visible and cat._phase == start
+		cat.frozen = false
+		cat.animate(0.1, 4.0)
+		ok = ok and cat._eyes.visible and cat._phase > start
+		cat.free()
+
+		var bat := BatModel.new()
+		add_child(bat)
+		bat._phase = 0.0
+		bat.animate(0.0)
+		ok = ok and is_zero_approx(bat._wings[0].rotation.z)
+		ok = ok and not is_zero_approx(bat._tips[0].rotation.z)
+		ok = ok and is_equal_approx(bat._tips[0].rotation.z, -bat._tips[1].rotation.z)
+		bat.free()
+		return ok
 
 	func check_bends() -> bool:
 		for lane in [-1, 0, 1]:
@@ -144,6 +186,11 @@ func _check() -> void:
 	if not game.check_costumes():
 		quit(1)
 		return
+	if not game.check_creatures():
+		push_error("Jaguar freeze or bat wing motion failed")
+		quit(1)
+		return
+	print("Jaguar freeze and bat wing checks passed")
 	if not game.check_pickups():
 		push_error("Pickup reuse or battery saver check failed")
 		quit(1)

@@ -17,12 +17,15 @@ extends Node3D
 ## The explorer, and the fallback for any key a look leaves out.
 ## hair: "tuft", "bob", "ponytail", "buns", "curly", "none"
 ## hat: "fedora", "cap", "beanie", "santa", "crown", "band", "none"
-## mouth: "smile", "grin", "o"
+## The smile opening, brow tilt and eye spacing also shape the expression.
 const DEFAULT_LOOK := {
 	"skin": Color("#E8A97C"), "hair": "tuft", "hair_col": Color("#3A2416"),
-	"eyes": Color("#7A4A26"), "hat": "fedora", "mouth": "smile",
+	"eyes": Color("#8D4F24"), "hat": "fedora", "smile": 0.62,
+	"spacing": 0.078, "brow_tilt": -0.03, "token": "compass",
 	"build": 1.0, "fem": false, "blush": true, "freckles": false,
 }
+
+const Gear := preload("res://scripts/runner_gear.gd")
 
 const SHIRT := Color("#23AC94") # jade
 const SCARF := Color("#D2402F") # cinnabar
@@ -32,9 +35,6 @@ const HAT := Color("#9A6638")
 const HAT_BAND := Color("#3FA7B5") # Maya blue
 const PACK := Color("#8A5630")
 const STRAP := Color("#4A2E1C")
-const EYE_WHITE := Color("#FFFFFF")
-const DARK := Color("#21160F")
-const BLUSH := Color("#F28A8A")
 
 const HIP_H := 0.6 ## hip height in model units (the poses were written for 0.95)
 const HEAD_C := Vector3(0, 0.215, 0) ## head centre in the head joint's space
@@ -67,8 +67,8 @@ var _look_t := 0.0
 var _body: Node3D
 var _torso: Node3D
 var _head: Node3D
-var _eyes: Node3D
-var _lids: Node3D
+var _face: ShaderMaterial
+var _smile_open := 0.0
 var _stone: Node3D
 ## The rigid hat, pack, face and arms stay separate for costume swaps.
 ## The trousers and scarf deform over joints. Both use one skeleton at the
@@ -98,10 +98,11 @@ class ClothRig extends Skeleton3D:
 		for i in range(1, 4):
 			_bone("Tail%d" % i, TAIL + i - 1, Vector3.BACK * LINK)
 
-	func bend(i: int, hip: float, knee: float, ankle: float) -> void:
-		set_bone_pose_rotation(i * LEG, Quaternion(Vector3.RIGHT, hip))
+	func bend(i: int, hip: float, knee: float, ankle: float, spread: float) -> void:
+		var tilt := Quaternion(Vector3.BACK, spread if i else -spread)
+		set_bone_pose_rotation(i * LEG, tilt * Quaternion(Vector3.RIGHT, hip))
 		set_bone_pose_rotation(i * LEG + 1, Quaternion(Vector3.RIGHT, knee))
-		set_bone_pose_rotation(i * LEG + 2, Quaternion(Vector3.RIGHT, ankle))
+		set_bone_pose_rotation(i * LEG + 2, Quaternion(Vector3.RIGHT, ankle) * tilt.inverse())
 
 	func stream(spine: Transform3D, pitch: float, yaw: float, wind: float, t: float) -> void:
 		set_bone_pose(SPINE, spine)
@@ -165,70 +166,78 @@ func _ready() -> void:
 	# separate in bind space so they can share the mesh across costumes.
 	_rig = ClothRig.new()
 	_body.add_child(_rig)
-	var width := maxf(0.099, 0.099 * build)
+	var width := maxf(0.112, 0.112 * build)
 	_rig.build_skeleton(width)
 	var pants := _col("trousers", TROUSERS)
 	var shoe := _col("shoe", SHOE)
-	_part(_rig, _key("legs", [pants, shoe, build]), func(m: Mesher):
+	_part(_rig, _key("legs", [pants, shoe, build, _col("scarf", SCARF)]), func(m: Mesher):
 		for side in [-1, 1]:
 			var root := Vector3(width * side, 0, 0)
 			var rows := []
-			for profile in [Vector2(0, 0.055), Vector2(0.06, 0.077), Vector2(0.14, 0.079),
-					Vector2(0.21, 0.069), Vector2(0.26, 0.061), Vector2(0.29, 0.062),
-					Vector2(0.32, 0.061), Vector2(0.37, 0.066), Vector2(0.44, 0.059), Vector2(0.49, 0.055)]:
+			for profile in [Vector2(0, 0.081), Vector2(0.06, 0.092), Vector2(0.14, 0.091),
+					Vector2(0.21, 0.082), Vector2(0.26, 0.071), Vector2(0.29, 0.070),
+					Vector2(0.32, 0.073), Vector2(0.37, 0.078), Vector2(0.44, 0.067), Vector2(0.49, 0.055)]:
 				var ring := []
 				for j in 12:
 					var a := TAU * j / 12.0
 					ring.append(root + Vector3(cos(a) * profile.y, -profile.x, sin(a) * profile.y * 1.1))
 				rows.append(ring)
 			m.smooth_grid(rows, pants, root + Vector3.DOWN * 0.22)
-			m.prism(Models.at(root + Vector3.DOWN * 0.451), 0.072, 0.074, 0.049, 12, pants.darkened(0.15), false, Color.TRANSPARENT, false)
+			m.ellipsoid(Models.at(root + Vector3.DOWN * 0.418), Vector3(0.085, 0.041, 0.089), pants.lightened(0.13), 5, 12, false)
 			var boot := root + Vector3.DOWN * 0.56
-			m.prism(Models.at(boot), 0.081, 0.073, 0.10, 12, shoe.darkened(0.19))
-			m.ellipsoid(Models.at(boot + Vector3(0, 0.019, -0.045)), Vector3(0.096, 0.083, 0.15), shoe, 6, 12)
-			m.ellipsoid(Models.at(boot + Vector3(0, -0.044, -0.046)), Vector3(0.098, 0.025, 0.153), Color("#FFEDC3"), 4, 12, false)
-			for k in 2:
-				m.box(Models.at(boot + Vector3(0, 0.084 - k * 0.008, -0.07 - k * 0.036), Basis(Vector3.RIGHT, -0.2)), Vector3(0.09, 0.012, 0.015), Models.OCHRE, false, false))
+			var trim := _col("scarf", SCARF)
+			m.ellipsoid(Models.at(boot + Vector3.UP * 0.063), Vector3(0.094, 0.071, 0.097), shoe.darkened(0.21), 6, 14, false)
+			m.ellipsoid(Models.at(boot + Vector3.UP * 0.092), Vector3(0.097, 0.027, 0.1), trim, 4, 14, false)
+			m.ellipsoid(Models.at(boot + Vector3(0, 0.021, -0.055)), Vector3(0.109, 0.082, 0.163), shoe, 7, 16)
+			m.ellipsoid(Models.at(boot + Vector3(0, -0.038, -0.055)), Vector3(0.11, 0.031, 0.165), Color("#FFEDC3"), 5, 16, false)
+			m.ellipsoid(Models.at(boot + Vector3(0, 0.063, -0.096)), Vector3(0.063, 0.054, 0.067), shoe.lightened(0.15), 5, 12, false)
+			for k in 3:
+				m.ellipsoid(Models.at(boot + Vector3(0, 0.119 - k * 0.009, -0.079 - k * 0.027)), Vector3(0.054, 0.008, 0.009), Color("#FFE8B2"), 3, 8, false))
 
 	# --- torso ---
 	_torso = _joint(_body, Vector3.ZERO)
-	_part(_torso, _key("torso", [_col("shirt", SHIRT), _col("trousers", TROUSERS), _col("pack", PACK), _col("scarf", SCARF), build]), func(m: Mesher):
+	_part(_torso, _key("torso", [_col("shirt", SHIRT), _col("trousers", TROUSERS), _col("pack", PACK), _col("scarf", SCARF), build, _l("token")]), func(m: Mesher):
 		var shirt := _col("shirt", SHIRT)
 		var w := build
-		m.ellipsoid(Models.at(Vector3(0, 0.0, 0)), Vector3(0.15 * w, 0.1, 0.12), _col("trousers", TROUSERS), 6, 12)
+		m.ellipsoid(Models.at(Vector3(0, 0.0, 0)), Vector3(0.193 * w, 0.096, 0.137), _col("trousers", TROUSERS), 6, 12)
 		# A tucked waist, rounded chest and shoulders following the arm sockets.
 		var rings := []
-		for section in [Vector3(0.11, -0.01, 0.09), Vector3(0.15, 0.05, 0.119),
-				Vector3(0.169, 0.17, 0.139), Vector3(0.188, 0.32, 0.143),
-				Vector3(0.171, 0.38, 0.13), Vector3(0.105, 0.432, 0.081)]:
+		for section in [Vector3(0.157, -0.014, 0.106), Vector3(0.19, 0.05, 0.132),
+				Vector3(0.193, 0.17, 0.15), Vector3(0.204, 0.307, 0.151),
+				Vector3(0.192, 0.369, 0.135), Vector3(0.112, 0.421, 0.096)]:
 			var ring := []
-			for i in 14:
-				var a := TAU * i / 14.0
+			for i in 20:
+				var a := TAU * i / 20.0
 				ring.append(Vector3(cos(a) * section.x * w, section.y, sin(a) * section.z))
 			rings.append(ring)
 		m.smooth_grid(rings, shirt, Vector3(0, 0.22, 0))
-		m.ellipsoid(Models.at(Vector3(0, 0.03, 0)), Vector3(0.175 * w, 0.03, 0.135), STRAP, 3, 14) # belt
-		m.ellipsoid(Models.at(Vector3(0, 0.035, -0.132)), Vector3(0.044, 0.034, 0.012), Models.GOLD, 3, 8, false) # buckle
-		# A big rounded pack with a bedroll on top.
 		var pack := _col("pack", PACK)
-		m.ellipsoid(Models.at(Vector3(0, 0.24, 0.15)), Vector3(0.135, 0.15, 0.075), pack, 6, 10)
-		m.ellipsoid(Models.at(Vector3(0, 0.34, 0.165)), Vector3(0.13, 0.04, 0.07), pack.darkened(0.25), 4, 10)
-		m.capsule(Models.at(Vector3(-0.17, 0.42, 0.15), Basis(Vector3.FORWARD, PI / 2.0)), 0.045, 0.045, 0.34, Color("#5E8A44"), 8)
-		for x in [-0.08, 0.08]:
-			m.box(Models.at(Vector3(x, 0.236, -0.123), Basis(Vector3.RIGHT, -0.056)), Vector3(0.041, 0.333, 0.027), STRAP, false, false)
-			m.box(Models.at(Vector3(x, 0.13, -0.134), Basis(Vector3.RIGHT, -0.09)), Vector3(0.02, 0.112, 0.012), pack, false, false)
-			m.box(Models.at(Vector3(x, 0.255, -0.153)), Vector3(0.049, 0.024, 0.015), Models.GOLD, false, false)
-		# A sun clasp on the pack reads from the chase camera.
-		m.ellipsoid(Models.at(Vector3(0, 0.265, 0.224)), Vector3(0.069, 0.069, 0.014), Models.GOLD, 4, 12, false)
-		Models.kin_decal(m, Vector3(0, 0.265, 0.228), 0.05, Vector3.RIGHT, Vector3.UP, STRAP)
-		# The scarf, a fat roll round the neck with a tail flying behind.
 		var sc := _col("scarf", SCARF)
-		m.ellipsoid(Models.at(Vector3(0, 0.423, 0)), Vector3(0.167, 0.061, 0.153), sc, 5, 14)
-		# Folded neckerchief, with a warm edge and a brass slide.
-		m.ellipsoid(Models.at(Vector3(0, 0.367, -0.128), Basis(Vector3.FORWARD, 0.13)), Vector3(0.114, 0.08, 0.036), sc, 5, 12, false)
-		m.ellipsoid(Models.at(Vector3(0.012, 0.3, -0.152)), Vector3(0.032, 0.028, 0.012), Models.GOLD, 4, 10, false)
+		Gear.pack(m, _l("token"), pack, sc)
+		m.ellipsoid(Models.at(Vector3(0, 0.041, 0)), Vector3(0.205 * w, 0.044, 0.151), STRAP, 5, 18)
+		m.ellipsoid(Models.at(Vector3(0, 0.042, -0.15)), Vector3(0.05, 0.035, 0.013), Models.GOLD, 5, 14, false)
 		for side in [-1, 1]:
-			var pouch := Models.at(Vector3(side * 0.158, 0.049, -0.015), Basis(Vector3.BACK, -side * 0.12))
+			var strap := Models.at(Vector3(0.111 * w * side, 0.225, -0.121), Basis(Vector3.BACK, -side * 0.147))
+			m.ellipsoid(strap, Vector3(0.032, 0.191, 0.026), pack.darkened(0.38), 7, 10, false)
+			m.ellipsoid(strap.translated_local(Vector3(0, -0.017, -0.024)), Vector3(0.033, 0.016, 0.008), Models.GOLD, 4, 10, false)
+		# A neckerchief with a folded edge that tapers to a point at the clasp.
+		m.ellipsoid(Models.at(Vector3(0, 0.404, 0)), Vector3(0.168, 0.065, 0.161), sc.darkened(0.14), 6, 20)
+		var folds := []
+		for i in 8:
+			var v := i / 7.0
+			var row := []
+			for j in 17:
+				var u := (j - 8) / 8.0
+				var corner := absf(u)
+				var x := u * lerpf(0.17, 0.03, v)
+				var y := lerpf(0.394, 0.214, v) + 0.068 * v * corner
+				var z := -0.16 + 0.097 * u * u * (1.0 - v) - 0.017 * sin(v * PI)
+				row.append(Vector3(x, y, z))
+			folds.append(row)
+		m.smooth_grid(folds, sc, Vector3(0, 0.31, 0), false, false)
+		Gear.badge(m, Models.at(Vector3(0, 0.229, -0.174)), _l("token"), 0.037)
+		for side in [-1, 1]:
+			var pouch := Models.at(Vector3(side * 0.182 * w, 0.061, -0.015), Basis(Vector3.BACK, -side * 0.12))
 			m.ellipsoid(pouch, Vector3(0.047, 0.061, 0.067), pack, 4, 10)
 			m.ellipsoid(pouch.translated_local(Vector3(0, 0.017, -0.05)), Vector3(0.039, 0.017, 0.024), Models.GOLD, 3, 8, false)
 		m.ellipsoid(Models.at(Vector3(-0.137, 0.412, 0.105)), Vector3(0.065, 0.055, 0.065), sc, 4, 9))
@@ -251,37 +260,38 @@ func _ready() -> void:
 				m.box(Models.sub(xf, Vector3(0, 0, length * z)), Vector3(0.102, 0.037, 0.018), Models.GOLD, false, false), true)
 
 	# --- head ---
-	_head = _joint(_torso, Vector3(0, 0.43, 0))
-	_head.scale = Vector3.ONE * 1.27
-	_part(_head, _key("head", [str(look), _col("hat", HAT), _col("band", HAT_BAND)]), func(m: Mesher): _build_head(m))
-	_eyes = _joint(_head, Vector3.UP * EYE_Y)
-	_part(_eyes, _key("eyes", [_l("eyes"), _l("fem")]), _build_eyes)
-	_lids = _joint(_head, Vector3.ZERO)
-	_part(_lids, "lids", func(m: Mesher):
-		for side in [-1, 1]:
-			var closed := _on_face(0.54, side * 0.36, 0.006)
-			m.ellipsoid(closed, Vector3(0.043, 0.006, 0.005), DARK, 3, 10, false))
-	_lids.visible = false
+	_head = _joint(_torso, Vector3(0, 0.427, -0.008))
+	_head.scale = Vector3.ONE * 1.36
+	_build_face()
+	_part(_head, _key("head", [str(look), _col("hat", HAT), _col("band", HAT_BAND)]), _build_head)
 
 	# --- arms ---
 	var shoulders: Array[Node3D] = []
 	var elbows: Array[Node3D] = []
 	for side in [-1.0, 1.0]:
-		var sh := _joint(_torso, Vector3(0.19 * side * build, 0.36, 0))
-		_part(sh, _key("upper", [_col("shirt", SHIRT)]), func(m: Mesher):
-			m.capsule(Models.at(Vector3(0, -0.2, 0)), 0.054, 0.066, 0.22, _col("shirt", SHIRT)))
+		var sh := _joint(_torso, Vector3(0.195 * side * build, 0.327, 0))
+		_part(sh, _key("upper", [_col("shirt", SHIRT), _col("scarf", SCARF)]), func(m: Mesher):
+			var shirt := _col("shirt", SHIRT)
+			m.capsule(Models.at(Vector3(0, -0.198, 0)), 0.064, 0.082, 0.263, shirt, 14)
+			m.ellipsoid(Models.at(Vector3(0, -0.127, 0)), Vector3(0.078, 0.036, 0.078), shirt.lightened(0.18), 5, 12, false)
+			m.ellipsoid(Models.at(Vector3(0, -0.144, 0)), Vector3(0.074, 0.018, 0.074), _col("scarf", SCARF), 4, 12, false))
 		var el := _joint(sh, Vector3(0, -0.18, 0))
 		var holds_stone: bool = side > 0
 		_part(el, _key("fore", [_col("shirt", SHIRT), skin, side, _col("gem", Models.GOLD)]), func(m: Mesher):
-			m.capsule(Models.at(Vector3(0, -0.17, 0)), 0.04, 0.047, 0.18, skin)
-			m.prism(Models.at(Vector3(0, -0.153, 0)), 0.055, 0.053, 0.061, 12, STRAP)
-			m.prism(Models.at(Vector3(0, -0.13, 0)), 0.056, 0.055, 0.016, 12, Models.GOLD, false, Color.TRANSPARENT, false)
-			m.ellipsoid(Models.at(Vector3(0, -0.2, -0.01)), Vector3(0.058, 0.062, 0.055), skin, 6, 10) # mitten hand
-			m.ellipsoid(Models.at(Vector3(-side * 0.045, -0.18, -0.03)), Vector3(0.022, 0.03, 0.022), skin, 4, 8) # thumb
+			m.capsule(Models.at(Vector3(0, -0.184, 0)), 0.051, 0.055, 0.234, skin, 14)
+			m.ellipsoid(Models.at(Vector3(0, -0.135, 0)), Vector3(0.064, 0.043, 0.064), STRAP, 6, 12, false)
+			m.ellipsoid(Models.at(Vector3(0, -0.134, 0)), Vector3(0.067, 0.021, 0.067), Models.GOLD, 4, 14, false)
+			m.ellipsoid(Models.at(Vector3(0, -0.204, -0.012)), Vector3(0.067, 0.069, 0.063), skin, 7, 14)
+			m.ellipsoid(Models.at(Vector3(-side * 0.048, -0.191, -0.049)), Vector3(0.031, 0.044, 0.032), skin, 5, 10, false)
 			if holds_stone:
-				m.blob(Models.at(Vector3(0, -0.27, -0.05)), 0.075, _col("gem", Models.GOLD), 0.1, 11, true))
+				var stone := Models.at(Vector3(0, -0.306, -0.046))
+				m.ellipsoid(stone, Vector3.ONE * 0.089, _col("gem", Models.GOLD), 10, 20, true, true)
+				m.ellipsoid(stone, Vector3(0.097, 0.021, 0.097), Models.GOLD, 4, 16, false)
+				for z in [-1, 1]:
+					var glint := stone.translated_local(Vector3(0.021, -0.04, z * 0.074))
+					m.ellipsoid(glint, Vector3.ONE * 0.016, Color.WHITE, 4, 8, false, true))
 		if holds_stone:
-			_stone = _joint(el, Vector3(0, -0.27, -0.05))
+			_stone = _joint(el, Vector3(0, -0.306, -0.046))
 		shoulders.append(sh)
 		elbows.append(el)
 	_sh_l = shoulders[0]; _sh_r = shoulders[1]
@@ -300,9 +310,13 @@ func _head_point(t: float, phi: float, out := 0.0) -> Vector3:
 	var ring := sin(a)
 	var front := maxf(cos(phi), 0.0)
 	# Round, with soft full cheeks and a small rounded chin.
-	var cheeks := 1.0 + 0.06 * exp(-pow((t - 0.66) / 0.12, 2.0))
-	var chin := 1.0 - 0.18 * smoothstep(0.75, 1.0, t) * front
-	var p := Vector3(sin(phi) * ring * HEAD_R.x * cheeks * chin, cos(a) * HEAD_R.y, -cos(phi) * ring * HEAD_R.z * (1.0 - 0.06 * front))
+	var cheeks := 1.0 + 0.086 * exp(-pow((t - 0.65) / 0.15, 2.0))
+	var chin := 1.0 - 0.18 * smoothstep(0.73, 1.0, t) * front
+	var p := Vector3(sin(phi) * ring * HEAD_R.x * cheeks * chin, cos(a) * HEAD_R.y, -cos(phi) * ring * HEAD_R.z)
+	# Soft, wider cheeks and a low nose, formed in the same surface.
+	if front > 0.0:
+		p.z -= 0.030 * pow(front, 3.0) * smoothstep(0.45, 0.69, t) * (1.0 - smoothstep(0.71, 0.96, t))
+		p.z -= 0.016 * exp(-pow(p.x / 0.022, 2.0) - pow((p.y + 0.058) / 0.018, 2.0))
 	var n := Vector3(p.x / HEAD_R.x, p.y / HEAD_R.y, p.z / HEAD_R.z).normalized()
 	return HEAD_C + p + n * out
 
@@ -317,85 +331,53 @@ func _on_face(t: float, phi: float, out := 0.0) -> Transform3D:
 	var up := x.cross(outward).normalized()
 	return Transform3D(Basis(x, up, -outward), p)
 
-const EYE_Y := 0.196
-func _build_eyes(m: Mesher) -> void:
-	var fem: bool = _l("fem")
-	# Eyes: big and shiny — white, a large dark iris, two highlights.
-	var eye_col: Color = _l("eyes")
-	for side in [-1.0, 1.0]:
-		var xf := _on_face(0.53, side * 0.36, 0.004)
-		xf.origin.y -= EYE_Y
-		# A tapered lash line above a dark limbal ring. Two unlit glints keep
-		# the eyes readable even when the hat and the sun are behind him.
-		var iris := xf.translated_local(Vector3(-side * 0.004, -0.003, -0.012))
-		m.ellipsoid(xf.translated_local(Vector3(0, 0.006, 0.001)), Vector3(0.055, 0.062, 0.011), DARK, 6, 16, false)
-		m.ellipsoid(xf, Vector3(0.054, 0.06, 0.014), EYE_WHITE, 7, 16, false)
-		m.ellipsoid(iris, Vector3(0.041, 0.051, 0.009), DARK, 6, 16, false)
-		m.ellipsoid(iris.translated_local(Vector3(0, -0.005, -0.004)), Vector3(0.037, 0.044, 0.009), eye_col.lightened(0.1), 6, 16, false)
-		m.ellipsoid(iris.translated_local(Vector3(0, 0.005, -0.01)), Vector3(0.03, 0.037, 0.007), Color("#160E24"), 5, 14, false)
-		m.ellipsoid(iris.translated_local(Vector3(0.013, 0.02, -0.018)), Vector3(0.013, 0.014, 0.004), Color.WHITE, 4, 10, false, true)
-		m.ellipsoid(iris.translated_local(Vector3(-0.015, -0.017, -0.017)), Vector3(0.006, 0.006, 0.003), Color("#FFE5B3"), 3, 8, false, true)
-		if fem:
-			# Lashes: three little strokes at the outer corner.
-			for k in 3:
-				var a: float = side * (0.6 + k * 0.35)
-				m.box(xf.translated_local(Vector3(side * 0.038, 0.035 - k * 0.012, -0.006)) * Transform3D(Basis(Vector3.BACK, a)), Vector3(0.022, 0.006, 0.004), DARK, false, false)
+## One shared sculpt for all runners. The central rings are closer together
+## around the cheeks and nose. Each instance owns its expression uniforms.
+func _build_face() -> void:
+	if not _meshes.has("face"):
+		var m := Mesher.new()
+		m.soft = true
+		var rows := []
+		for t in [0.0, 0.07, 0.14, 0.21, 0.27, 0.32, 0.36, 0.4, 0.44, 0.48, 0.52, 0.55, 0.57, 0.585, 0.595, 0.607, 0.62, 0.64, 0.67, 0.7, 0.74, 0.78, 0.82, 0.86, 0.91, 0.96, 1.0]:
+			var ring := []
+			for j in range(-22, 22):
+				var u := j / 22.0
+				ring.append(_head_point(t, PI * u * (0.31 + 0.69 * absf(u))))
+			rows.append(ring)
+		m.smooth_grid(rows, Color.WHITE, HEAD_C)
+		_meshes.face = m.commit()
+	var skin: Color = _l("skin")
+	var iris: Color = _l("eyes")
+	var hair: Color = _l("hair_col")
+	_face = ShaderMaterial.new()
+	_face.shader = preload("res://scripts/runner_face.gdshader")
+	_face.next_pass = Codex.outline()
+	_face.set_shader_parameter("complexion", Vector3(skin.r, skin.g, skin.b))
+	_face.set_shader_parameter("iris", Vector3(iris.r, iris.g, iris.b))
+	_face.set_shader_parameter("brow", Vector3(hair.r, hair.g, hair.b))
+	_face.set_shader_parameter("head_center", HEAD_C)
+	_face.set_shader_parameter("lashes", _l("fem"))
+	_face.set_shader_parameter("brim", 1.0 if _l("hat") in ["fedora", "cap"] else 0.0)
+	for key in ["spacing", "brow_tilt", "freckles", "blush", "smile"]:
+		_face.set_shader_parameter(key, _l(key))
+	_smile_open = _l("smile")
+	var face := MeshInstance3D.new()
+	face.mesh = _meshes.face
+	face.material_override = _face
+	face.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_head.add_child(face)
 
 func _build_head(m: Mesher) -> void:
 	var skin: Color = _l("skin")
 	var hair_col: Color = _l("hair_col")
-	var rows := []
-	for k in 17:
-		var ring := []
-		for j in 24:
-			ring.append(_head_point(k / 16.0, TAU * j / 24.0))
-		rows.append(ring)
-	m.smooth_grid(rows, skin, HEAD_C)
-	m.capsule(Models.at(Vector3(0, -0.04, 0.0)), 0.06, 0.06, 0.1, skin.darkened(0.05), 8, false) # neck
-	for side in [-1.0, 1.0]:
-		var e := _head_point(0.56, side * (PI / 2.0 - 0.05), 0.0)
-		m.ellipsoid(Models.at(e, Basis(Vector3.UP, side * 0.25)), Vector3(0.026, 0.045, 0.035), skin.darkened(0.04), 4, 8)
-	for side in [-1.0, 1.0]:
-		# Brows: chunky little arcs.
-		var bx := _on_face(0.385, side * 0.39, 0.009)
-		m.ellipsoid(bx * Transform3D(Basis(Vector3.BACK, side * 0.085)), Vector3(0.042, 0.011, 0.008), hair_col.darkened(0.15), 4, 10, false)
-		if _l("blush"):
-			m.ellipsoid(_on_face(0.67, side * 0.58, 0.002), Vector3(0.038, 0.018, 0.005), skin.lerp(BLUSH, 0.60), 4, 12, false)
-		if _l("freckles"):
-			for k in 3:
-				m.ellipsoid(_on_face(0.64 + (k % 2) * 0.03, side * (0.42 + k * 0.08), 0.003), Vector3(0.005, 0.005, 0.002), skin.darkened(0.3), 2, 6, false)
-	# A small button nose.
-	m.ellipsoid(_on_face(0.63, 0.0, 0.004), Vector3(0.019, 0.014, 0.012), skin.lerp(Color("#E06C40"), 0.25), 4, 10, false)
-	# The mouth.
-	var lip := Color("#8E3B32")
-	match _l("mouth"):
-		"grin":
-			_smile(m, 0.72, 0.3, 0.035, 0.012, lip)
-			m.ellipsoid(_on_face(0.745, 0.0, 0.003), Vector3(0.045, 0.018, 0.004), Color("#5A1E18"), 3, 10, false)
-			m.ellipsoid(_on_face(0.735, 0.0, 0.005), Vector3(0.036, 0.008, 0.003), Color.WHITE, 2, 8, false)
-		"o":
-			m.ellipsoid(_on_face(0.75, 0.0, 0.003), Vector3(0.018, 0.022, 0.004), Color("#5A1E18"), 3, 10, false)
-		_:
-			_smile(m, 0.744, 0.335, 0.042, 0.011, Color("#71232B"))
-			for side in [-1, 1]:
-				m.ellipsoid(_on_face(0.702, side * 0.335, 0.005), Vector3(0.009, 0.006, 0.006), lip, 3, 6, false)
+	m.capsule(Models.at(Vector3(0, -0.045, 0)), 0.063, 0.062, 0.113, skin.darkened(0.05), 12, false)
+	for side in [-1, 1]:
+		var e := _head_point(0.565, side * 1.54)
+		m.ellipsoid(Models.at(e), Vector3(0.037, 0.051, 0.036), skin, 6, 12, false)
+		m.ellipsoid(Models.at(e + Vector3(0.014 * side, 0.0, -0.026)), Vector3(0.019, 0.029, 0.012), skin.lerp(Color("#B14336"), 0.36), 5, 10, false)
 	_build_hair(m, hair_col)
 	_build_hat(m)
-
-## A curved smile across the face: [t] its height, [half] how far round it
-## reaches (radians), [curve] how much the corners lift, [w] its thickness.
-func _smile(m: Mesher, t: float, half: float, curve: float, w: float, col: Color) -> void:
-	var n := 7
-	for k in n:
-		var u0 := lerpf(-1.0, 1.0, float(k) / n)
-		var u1 := lerpf(-1.0, 1.0, float(k + 1) / n)
-		var a := _head_point(t - curve * u0 * u0, u0 * half, 0.004)
-		var b := _head_point(t - curve * u1 * u1, u1 * half, 0.004)
-		var mid := (a + b) / 2.0
-		var dir := b - a
-		var outward := (mid - HEAD_C).normalized()
-		var basis := Basis(dir.normalized(), outward.cross(dir).normalized(), -outward)
-		m.box(Transform3D(basis.orthonormalized(), mid), Vector3(dir.length() * 1.15, w, 0.006), col, false, false)
+	Gear.headpiece(m, _l("token"), HEAD_C)
 
 ## Hair: a soft cap over the skull with chunky bangs, plus the style's extra.
 func _build_hair(m: Mesher, col: Color) -> void:
@@ -403,13 +385,16 @@ func _build_hair(m: Mesher, col: Color) -> void:
 	if style == "none":
 		return
 	var rows := []
-	for k in 8:
+	var covered: bool = _l("hat") in ["fedora", "cap", "beanie", "santa"]
+	for k in 11:
 		var ring := []
-		for j in 18:
-			var phi := TAU * j / 18.0
+		for j in 26:
+			var phi := TAU * j / 26.0
 			var back := (1.0 - cos(phi)) / 2.0
-			var tmax := lerpf(0.3, 0.74 if style != "bob" else 0.8, back * back * (3.0 - 2.0 * back))
-			ring.append(_head_point(tmax * k / 7.0, phi, 0.018 + 0.02 * (1.0 - k / 7.0)))
+			var tmax := lerpf(0.27 if covered else 0.3, 0.74 if style != "bob" else 0.8, back * back * (3.0 - 2.0 * back))
+			var t := tmax * k / 10.0
+			var depth := 0.016 * smoothstep(0.15, 0.43, t) if covered else 0.036 - 0.002 * k
+			ring.append(_head_point(t, phi, depth))
 		rows.append(ring)
 	m.smooth_grid(rows, col, HEAD_C)
 	# Locks wrapping the temples and nape break up the back silhouette.
@@ -417,13 +402,19 @@ func _build_hair(m: Mesher, col: Color) -> void:
 		for j in 5:
 			var lock := _on_face(0.44 + j * 0.056, side * (1.12 + j * 0.43), 0.014)
 			lock.basis *= Basis(Vector3.BACK, side * 0.48)
-			m.ellipsoid(lock, Vector3(0.051, 0.072, 0.029), col.lightened(0.022 * (j % 3)), 4, 9, false)
+			m.ellipsoid(lock, Vector3(0.051, 0.072, 0.029), col.lightened(0.022 * (j % 3)), 6, 12, false)
 			m.ellipsoid(lock.translated_local(Vector3(0.012, 0.006, -0.026)), Vector3(0.005, 0.039, 0.003), col.lightened(0.13), 3, 6, false)
-	# Bangs: a few fat locks over the forehead.
-	for k in (0 if style == "curly" else 4):
-		var phi := lerpf(-0.55, 0.55, k / 3.0)
-		var p := _on_face(0.3, phi, 0.02)
-		m.ellipsoid(p * Transform3D(Basis(Vector3.BACK, phi * 0.8)), Vector3(0.05, 0.045, 0.03), col, 5, 8)
+	# A longer lock sweeps over the part, with a shorter curl at the temple.
+	if _l("hat") == "fedora" or (not covered and style != "curly"):
+		var fringe := 0.328 if covered else 0.306
+		var sweep := -1.0 if style == "buns" else 1.0
+		for section in [Vector3(-0.62, 0.53, 0.062), Vector3(0.49, 0.35, 0.085), Vector3(-0.09, -0.29, 0.095)]:
+			var fringe_xf := _on_face(fringe, section.x * sweep, 0.012)
+			fringe_xf.basis *= Basis(Vector3.BACK, section.y * sweep)
+			m.ellipsoid(fringe_xf, Vector3(section.z, 0.027 if covered else 0.044, 0.027), col, 7, 16, false)
+	# Keep high hairstyles tucked inside the hat.
+	if covered and style in ["tuft", "buns", "curly"]:
+		return
 	match style:
 		"tuft":
 			for k in 3:
@@ -433,27 +424,26 @@ func _build_hair(m: Mesher, col: Color) -> void:
 			for side in [-1.0, 1.0]:
 				m.ellipsoid(Models.at(HEAD_C + Vector3(side * 0.17, -0.06, 0.03)), Vector3(0.06, 0.11, 0.12), col, 5, 10)
 		"ponytail":
-			# Side locks and earrings frame the band when seen from the plaza.
+			# Side locks frame the band when seen from the plaza.
 			for side in [-1, 1]:
-				m.ellipsoid(_on_face(0.49, side * 1.07, 0.022), Vector3(0.037, 0.099, 0.036), col, 5, 9)
-				m.ellipsoid(_on_face(0.675, side * 1.41, 0.032), Vector3(0.021, 0.037, 0.016), Models.GOLD, 4, 8, false)
+				m.ellipsoid(_on_face(0.49, side * 1.07, 0.022), Vector3(0.037, 0.099, 0.036), col, 7, 14)
 			m.ellipsoid(Models.at(HEAD_C + Vector3(0, 0.08, 0.2)), Vector3(0.03, 0.03, 0.03), Models.CINNABAR, 3, 8)
 			m.capsule(Models.at(HEAD_C + Vector3(0, 0.07, 0.22), Basis(Vector3.RIGHT, 2.6)), 0.055, 0.025, 0.3, col, 8)
 		"buns":
 			for side in [-1, 1]:
 				var bun := HEAD_C + Vector3(side * 0.188, 0.179, 0.046)
-				m.ellipsoid(Models.at(bun), Vector3(0.098, 0.09, 0.096), col, 6, 12)
+				m.ellipsoid(Models.at(bun), Vector3(0.098, 0.09, 0.096), col, 8, 16)
 				m.ellipsoid(Models.at(bun + Vector3(-side * 0.032, -0.03, -0.074)), Vector3(0.052, 0.034, 0.03), Color("#29CDBC"), 4, 9)
 				m.ellipsoid(Models.at(bun + Vector3(-side * 0.032, -0.03, -0.103)), Vector3.ONE * 0.019, Models.GOLD, 3, 7)
 		"curly":
 			for k in 12:
 				var a := TAU * k / 12.0
-				var center := HEAD_C + Vector3(sin(a) * 0.173, 0.136 + cos(a * 3.0) * 0.012, cos(a) * 0.173)
-				m.ellipsoid(Models.at(center), Vector3(0.073, 0.068, 0.074), col.lightened(0.045 * (k % 2)), 5, 9)
+				var center := HEAD_C + Vector3(sin(a) * 0.173, 0.143 + cos(a * 3.0) * 0.012, cos(a) * 0.173)
+				m.ellipsoid(Models.at(center), Vector3(0.073, 0.067, 0.074), col.lightened(0.045 * (k % 2)), 7, 14)
 			for k in 6:
 				var a := TAU * k / 6.0
 				var center := HEAD_C + Vector3(sin(a) * 0.092, 0.207, cos(a) * 0.092)
-				m.ellipsoid(Models.at(center), Vector3(0.089, 0.063, 0.085), col, 4, 9)
+				m.ellipsoid(Models.at(center), Vector3(0.089, 0.063, 0.085), col, 6, 12)
 
 func _build_hat(m: Mesher) -> void:
 	var hat := _col("hat", HAT)
@@ -464,7 +454,7 @@ func _build_hat(m: Mesher) -> void:
 			var hx := Models.at(top + Vector3(0, 0.018, 0), tilt)
 			m.ellipsoid(hx, Vector3(0.324, 0.027, 0.294), hat, 5, 28)
 			m.ellipsoid(hx.translated_local(Vector3(0, 0.013, 0)), Vector3(0.304, 0.024, 0.273), hat.lightened(0.16), 4, 24, false)
-			m.ellipsoid(hx.translated_local(Vector3(0, 0.075, 0)), Vector3(0.181, 0.115, 0.165), hat, 7, 18)
+			m.ellipsoid(hx.translated_local(Vector3(0, 0.075, 0)), Vector3(0.181, 0.115, 0.165), hat, 9, 28)
 			m.ellipsoid(hx.translated_local(Vector3(0, 0.155, 0)), Vector3(0.045, 0.02, 0.09), hat.darkened(0.2), 3, 10, false) # the crease
 			m.ellipsoid(hx.translated_local(Vector3(0, 0.056, 0)), Vector3(0.196, 0.044, 0.187), _col("band", HAT_BAND), 5, 22)
 			m.ellipsoid(hx.translated_local(Vector3(0, 0.078, 0)), Vector3(0.188, 0.013, 0.177), Models.GOLD, 3, 20, false)
@@ -475,26 +465,31 @@ func _build_hat(m: Mesher) -> void:
 			m.ellipsoid(plume.translated_local(Vector3(0, 0.076, -0.018)), Vector3(0.005, 0.095, 0.004), Models.JADE, 3, 6, false)
 			m.ellipsoid(pin, Vector3(0.037, 0.037, 0.032), Models.GOLD, 4, 10)
 		"cap":
-			m.ellipsoid(Models.at(top + Vector3(0, -0.01, 0)), Vector3(0.215, 0.13, 0.205), hat, 6, 14)
-			m.ellipsoid(Models.at(top + Vector3(0, -0.03, -0.2), Basis(Vector3.RIGHT, 0.15)), Vector3(0.15, 0.018, 0.12), hat.darkened(0.15), 3, 12)
+			top.y += 0.028
+			var visor := Models.at(top + Vector3(0, -0.027, -0.175), Basis(Vector3.RIGHT, -0.09))
+			m.ellipsoid(Models.at(top + Vector3(0, -0.009, 0)), Vector3(0.218, 0.133, 0.212), hat, 9, 24)
+			m.ellipsoid(visor, Vector3(0.187, 0.023, 0.143), _col("band", HAT_BAND), 6, 24)
+			m.ellipsoid(Models.at(top + Vector3(0, 0.133, 0)), Vector3(0.027, 0.014, 0.027), _col("band", HAT_BAND), 5, 12)
+			Gear.badge(m, Models.at(top + Vector3(0, 0.032, -0.205), Basis(Vector3.RIGHT, 0.5)), _l("token"), 0.037)
 		"beanie":
-			m.ellipsoid(Models.at(top + Vector3(0, -0.02, 0)), Vector3(0.22, 0.15, 0.21), hat, 6, 14)
-			m.ellipsoid(Models.at(top + Vector3(0, -0.07, 0)), Vector3(0.225, 0.04, 0.215), _col("band", HAT_BAND), 3, 14)
-			m.ellipsoid(Models.at(top + Vector3(0, 0.15, 0)), Vector3(0.05, 0.05, 0.05), Color.WHITE, 4, 8)
+			top.y += 0.024
+			m.ellipsoid(Models.at(top), Vector3(0.213, 0.163, 0.2), hat, 10, 24)
+			m.ellipsoid(Models.at(top + Vector3(0, -0.035, 0)), Vector3(0.25, 0.061, 0.248), _col("band", HAT_BAND), 8, 26)
+			m.ellipsoid(Models.at(top + Vector3(0, 0.176, 0)), Vector3.ONE * 0.061, Color.WHITE, 7, 14)
 		"santa":
-			m.ellipsoid(Models.at(top + Vector3(0, -0.025, 0)), Vector3(0.244, 0.055, 0.236), Color.WHITE, 6, 18)
+			m.ellipsoid(Models.at(top + Vector3(0, -0.025, 0)), Vector3(0.247, 0.056, 0.243), Color.WHITE, 8, 24)
 			var wool := Color("#D91E39")
 			var cap := []
 			for section in [Vector3(0.0, -0.026, 0.224), Vector3(0.0, 0.054, 0.214),
 					Vector3(-0.018, 0.113, 0.185), Vector3(-0.078, 0.166, 0.135),
 					Vector3(-0.158, 0.19, 0.074), Vector3(-0.24, 0.131, 0.028)]:
 				var ring := []
-				for i in 18:
-					var a := TAU * i / 18
+				for i in 24:
+					var a := TAU * i / 24
 					ring.append(top + Vector3(section.x + section.z * cos(a), section.y, section.z * sin(a)))
 				cap.append(ring)
 			m.smooth_grid(cap, wool, top + Vector3(0, 0.04, 0))
-			m.ellipsoid(Models.at(top + Vector3(-0.243, 0.108, 0)), Vector3.ONE * 0.064, Color.WHITE, 5, 10)
+			m.ellipsoid(Models.at(top + Vector3(-0.243, 0.108, 0)), Vector3.ONE * 0.064, Color.WHITE, 7, 14)
 		"band":
 			m.ellipsoid(Models.at(HEAD_C + Vector3(0, HEAD_R.y * 0.45, 0)), Vector3(HEAD_R.x * 1.08, 0.025, HEAD_R.z * 1.08), _col("band", HAT_BAND), 3, 16)
 		"crown":
@@ -506,8 +501,11 @@ func _build_hat(m: Mesher) -> void:
 			var plumes := [Color("#1F8A5A"), Color("#3FA7B5"), Color("#2FB86A"), Color("#D2402F"), Color("#2FB86A"), Color("#3FA7B5"), Color("#1F8A5A")]
 			for k in plumes.size():
 				var a := lerpf(-1.0, 1.0, k / 6.0)
-				var ptilt := Basis(Vector3.FORWARD, -a * 0.6) * Basis(Vector3.RIGHT, 0.35)
-				m.capsule(Models.at(band_y + Vector3(a * 0.12, 0.02, 0.06), ptilt), 0.03, 0.012, 0.42 - absf(a) * 0.12, plumes[k], 6)
+				var ptilt := Basis(Vector3.FORWARD, a * 0.53) * Basis(Vector3.RIGHT, 0.35)
+				var feather := Models.at(band_y + Vector3(a * 0.101, 0.02, 0.06), ptilt)
+				var length := 0.20 - absf(a) * 0.039
+				m.ellipsoid(feather.translated_local(Vector3.UP * length), Vector3(0.049, length, 0.018), plumes[k], 7, 10)
+				m.ellipsoid(feather.translated_local(Vector3(0, length, -0.015)), Vector3(0.004, length * 0.75, 0.005), Models.GOLD, 4, 6, false)
 
 func _joint(parent: Node3D, pos: Vector3) -> Node3D:
 	var j := Node3D.new()
@@ -579,28 +577,32 @@ func animate(delta: float, run_speed: float, vertical_speed := 0.0) -> void:
 		_hips += Vector2.ONE * dip * 1.5
 	# Feet roll through toe-off, then level out before the next footfall.
 	# The same ankle control keeps idle breathing from lifting the soles.
+	var stance := 0.1 * (1.0 - _wind) if pose == Pose.IDLE else 0.0
 	var ground := pose == Pose.RUN or pose == Pose.IDLE
 	for i in 2:
 		var shin := _hips[i] + _knees[i]
 		var roll := clampf(shin * 0.58, -1.05, 0.26)
-		_rig.bend(i, _hips[i], _knees[i], roll - shin if pose != Pose.FALL else 0.0)
+		_rig.bend(i, _hips[i], _knees[i], roll - shin if pose != Pose.FALL else 0.0, stance)
 		if ground:
-			var reach := 0.02 + 0.27 * (cos(_hips[i]) + cos(shin))
+			var reach := 0.02 + 0.27 * cos(stance) * (cos(_hips[i]) + cos(shin))
 			var sole := 0.069 * cos(roll) + maxf(0.0, -sin(roll) * 0.17)
 			_body.position.y = maxf(_body.position.y, reach + sole)
 	var pitch := lerpf(1.08, 0.24, _wind) + 0.12 * sin(_look_t * 12.0) * _wind + _flight * 0.25
 	var yaw := sin(_look_t * 6.3) * 0.16 - _torso.rotation.y
 	_rig.stream(_torso.transform, pitch, yaw, _wind, _look_t)
-	# Blinks, and at rest looks about.
+	# Shut the lids over the iris, then ease them open. All four runners
+	# use the same expression timing in the shop and on the road.
 	_blink_t -= delta
 	if _blink_t <= 0.0:
-		var open := smoothstep(0.016, 0.077, absf(_blink_t + 0.077))
-		_eyes.scale.y = maxf(0.06, open)
-		_eyes.visible = open >= 0.19
-		_lids.visible = not _eyes.visible
-		if _blink_t < -0.154:
-			_lids.visible = false
+		_face.set_shader_parameter("blink", 1.0 - smoothstep(0.016, 0.085, absf(_blink_t + 0.085)))
+		if _blink_t < -0.17:
 			_blink_t = randf_range(2.2, 5.0)
+	var smile: float = _l("smile")
+	var want := smile if pose == Pose.IDLE else (0.92 if pose == Pose.JUMP else 0.1)
+	_smile_open = lerpf(_smile_open, want, 1.0 - exp(-10.0 * delta))
+	_face.set_shader_parameter("smile", _smile_open)
+	var glance := sin(_look_t * 0.65) if pose == Pose.IDLE else 0.0
+	_face.set_shader_parameter("gaze", Vector2(-0.004 * glance, 0.003 * sin(_look_t * 1.2)))
 	_look_t += delta
 	if pose == Pose.IDLE:
 		_head.rotation = Vector3(-0.06 + sin(_look_t * 0.7) * 0.05, sin(_look_t * 0.65) * 0.21 - 0.095, sin(_look_t * 0.6) * 0.05)

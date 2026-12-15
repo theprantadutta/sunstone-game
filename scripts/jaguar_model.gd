@@ -29,57 +29,82 @@ func _ready() -> void:
 	_body.position = Vector3(0, 0.72, 0)
 	add_child(_body)
 	_part(_body, func(m: Mesher):
-		m.blob(Models.at(Vector3(0, 0, 0.1), Basis().scaled(Vector3(0.62, 0.55, 1.35))), 0.55, STONE, 0.06, 3)
-		m.blob(Models.at(Vector3(0, 0.06, -0.45), Basis().scaled(Vector3(0.75, 0.7, 0.75))), 0.45, STONE, 0.06, 4) # shoulders
-		m.box(Models.at(Vector3(0, 0.02, -0.78)), Vector3(0.62, 0.16, 0.14), Models.MAYA_BLUE) # collar
-		var spots := [
-			Vector3(0.16, 0.3, 0.3), Vector3(-0.14, 0.3, -0.05), Vector3(0.05, 0.31, 0.6), Vector3(-0.2, 0.26, 0.45),
-			Vector3(0.18, 0.28, -0.3), Vector3(0.32, 0.05, 0.2), Vector3(-0.32, 0.05, 0.0), Vector3(0.3, 0.0, 0.55), Vector3(-0.31, 0.0, 0.5)]
-		for p in spots:
-			# A rosette: a dark ring with the stone showing through.
-			var n: Vector3 = Vector3(p.x * 2.0, 1.0, 0.0).normalized()
-			var basis := Basis.looking_at(-n, Vector3.FORWARD if absf(n.y) > 0.9 else Vector3.UP)
-			m.box(Models.at(p, basis), Vector3(0.12, 0.12, 0.02), ROSETTE, false, false))
+		var belly := Vector3(0, 0, 0.09)
+		var radii := Vector3(0.349, 0.321, 0.773)
+		m.ellipsoid(Models.at(belly), radii, STONE, 9, 18)
+		m.ellipsoid(Models.at(Vector3(0, 0.05, -0.43)), Vector3(0.364, 0.341, 0.38), STONE, 7, 14, false)
+		# Fit the painted rings to the curvature of the flanks.
+		for side in [-1.0, 1.0]:
+			for dot in [Vector2(0.42, 0.12), Vector2(0.64, 0.56), Vector2(1.09, -0.22), Vector2(1.34, 0.28), Vector2(1.29, 0.69)]:
+				var v := Vector3(side * sin(dot.x), cos(dot.x), 0) * sqrt(1.0 - dot.y * dot.y)
+				v.z = dot.y
+				var normal := (v / radii).normalized()
+				var xf := Models.at(belly + v * radii, Basis.looking_at(normal, Vector3.FORWARD))
+				m.ellipsoid(xf, Vector3(0.065, 0.057, 0.018), ROSETTE, 4, 8, false)
+				m.ellipsoid(xf.translated_local(Vector3.FORWARD * 0.014), Vector3(0.031, 0.029, 0.009), STONE_DARK, 3, 7, false)
+		var collar := Models.at(Vector3(0, 0.087, -0.665), Basis(Vector3.RIGHT, -1.23))
+		m.prism(collar, 0.321, 0.293, 0.133, 18, Models.MAYA_BLUE)
+		m.prism(collar, 0.326, 0.324, 0.023, 18, Models.GOLD)
+		m.ellipsoid(Models.at(Vector3(0, -0.213, -0.87)), Vector3(0.088, 0.105, 0.05), Models.GOLD, 5, 10))
 
 	_head = Node3D.new()
 	_head.position = Vector3(0, 0.22, -0.82)
 	_body.add_child(_head)
 	_part(_head, func(m: Mesher):
-		m.box(Models.at(Vector3(0, 0.02, -0.12)), Vector3(0.46, 0.4, 0.44), STONE)
-		m.box(Models.at(Vector3(0, -0.08, -0.4)), Vector3(0.3, 0.22, 0.2), STONE_DARK) # muzzle
-		m.box(Models.at(Vector3(0, -0.2, -0.43)), Vector3(0.26, 0.05, 0.12), Models.CINNABAR) # jaws
-		for x in [-0.08, 0.08]:
-			m.prism(Models.at(Vector3(x, -0.24, -0.47), Basis(Vector3.RIGHT, PI)), 0.025, 0.0, 0.08, 3, Models.BONE) # fangs
-		for x in [-0.15, 0.15]:
-			m.prism(Models.at(Vector3(x, 0.2, -0.04)), 0.08, 0.0, 0.17, 4, STONE_DARK) # ears
-			m.box(Models.at(Vector3(x, 0.08, -0.345)), Vector3(0.11, 0.05, 0.02), ROSETTE, false, false)) # dead stone eyes
+		m.ellipsoid(Models.at(Vector3(0, 0.017, -0.133)), Vector3(0.324, 0.277, 0.272), STONE, 9, 18)
+		m.ellipsoid(Models.at(Vector3(0, -0.151, -0.336)), Vector3(0.157, 0.08, 0.126), ROSETTE, 5, 12, false)
+		m.ellipsoid(Models.at(Vector3(0, -0.183, -0.414)), Vector3(0.085, 0.031, 0.052), Models.CINNABAR, 4, 10, false)
+		for side in [-1.0, 1.0]:
+			var ear := Models.at(Vector3(0.223 * side, 0.222, -0.091), Basis(Vector3.BACK, -0.51 * side))
+			m.ellipsoid(ear, Vector3(0.105, 0.13, 0.075), ROSETTE, 6, 12)
+			m.ellipsoid(ear.translated_local(Vector3.FORWARD * 0.05), Vector3(0.078, 0.099, 0.049), STONE_DARK, 5, 10, false)
+			var eye := _eye_frame(side)
+			m.ellipsoid(eye, Vector3(0.093, 0.084, 0.046), ROSETTE, 6, 12, false)
+			# A carved eyelid remains in the socket when the gold goes out.
+			m.ellipsoid(eye.translated_local(Vector3.FORWARD * 0.027), Vector3(0.064, 0.058, 0.025), STONE_DARK, 5, 12, false)
+			m.ellipsoid(eye.translated_local(Vector3.FORWARD * 0.049), Vector3(0.043, 0.007, 0.006), ROSETTE, 4, 8, false)
+			m.ellipsoid(eye.translated_local(Vector3(0, 0.085, 0.014)), Vector3(0.104, 0.03, 0.046), STONE_DARK, 4, 10, false)
+			m.ellipsoid(Models.at(Vector3(side * 0.081, -0.08, -0.38)), Vector3(0.108, 0.083, 0.099), Models.BONE, 6, 12, false)
+			m.prism(Models.at(Vector3(side * 0.111, -0.129, -0.428), Basis(Vector3.RIGHT, PI)), 0.036, 0.007, 0.097, 8, Models.BONE)
+			for i in 2:
+				m.ellipsoid(Models.at(Vector3(side * (0.082 + 0.045 * i), -0.083 + 0.01 * i, -0.476 + 0.011 * i)), Vector3.ONE * 0.011, ROSETTE, 3, 6, false)
+			m.ellipsoid(Models.at(Vector3(side * 0.066, 0.216, -0.296)), Vector3(0.033, 0.041, 0.03), ROSETTE, 4, 9, false)
+		m.ellipsoid(Models.at(Vector3(0, -0.026, -0.458)), Vector3(0.073, 0.049, 0.046), ROSETTE, 5, 12, false))
 	_eyes = Node3D.new()
 	_head.add_child(_eyes)
 	_part(_eyes, func(m: Mesher):
-		for x in [-0.14, 0.14]:
-			m.box(Models.at(Vector3(x, 0.08, -0.35)), Vector3(0.12, 0.07, 0.03), Models.GOLD, true, false))
+		for side in [-1.0, 1.0]:
+			var eye := _eye_frame(side).translated_local(Vector3.FORWARD * 0.031)
+			m.ellipsoid(eye, Vector3(0.068, 0.061, 0.032), Models.GOLD, 6, 12, false, true)
+			m.ellipsoid(eye.translated_local(Vector3.FORWARD * 0.024), Vector3(0.03, 0.052, 0.021), ROSETTE, 5, 10, false)
+			m.ellipsoid(eye.translated_local(Vector3(0.003, 0.019, -0.034)), Vector3.ONE * 0.014, Color.WHITE, 4, 7, false, true))
 
 	for corner in [Vector3(-0.2, 0, -0.5), Vector3(0.2, 0, -0.5), Vector3(-0.2, 0, 0.55), Vector3(0.2, 0, 0.55)]:
 		var leg := Node3D.new()
 		leg.position = corner + Vector3(0, -0.12, 0)
 		_body.add_child(leg)
 		_part(leg, func(m: Mesher):
-			m.prism(Models.at(Vector3(0, -0.6, 0)), 0.07, 0.12, 0.6, 5, STONE_DARK)
-			m.box(Models.at(Vector3(0, -0.62, -0.06)), Vector3(0.15, 0.08, 0.22), STONE))
+			m.capsule(Models.at(Vector3(0, -0.609, 0)), 0.079, 0.133, 0.735, STONE_DARK, 9)
+			m.ellipsoid(Models.at(Vector3(0, -0.559, -0.056)), Vector3(0.117, 0.084, 0.163), STONE, 6, 12))
 		_legs.append(leg)
 
 	_tail = Node3D.new()
 	_tail.position = Vector3(0, 0.1, 0.78)
 	_body.add_child(_tail)
 	_part(_tail, func(m: Mesher):
-		m.prism(Models.at(Vector3.ZERO, Basis(Vector3.RIGHT, PI / 2.0 - 0.5)), 0.06, 0.045, 0.55, 5, STONE))
+		m.capsule(Models.at(Vector3(0, -0.05, -0.09), Basis(Vector3.RIGHT, 1.059)), 0.071, 0.052, 0.702, STONE, 9))
 	_tail_tip = Node3D.new()
 	_tail_tip.position = Vector3(0, 0.27, 0.48)
 	_tail.add_child(_tail_tip)
 	_part(_tail_tip, func(m: Mesher):
-		m.prism(Models.at(Vector3.ZERO, Basis(Vector3.RIGHT, -0.3)), 0.045, 0.03, 0.45, 5, STONE)
-		m.box(Models.at(Vector3(0, 0.36, -0.1)), Vector3(0.08, 0.1, 0.08), ROSETTE))
+		var tip := Models.at(Vector3(0, -0.047, 0.014), Basis(Vector3.RIGHT, -0.3))
+		m.capsule(tip, 0.052, 0.044, 0.478, STONE, 9)
+		m.capsule(tip.translated_local(Vector3.UP * 0.329), 0.049, 0.056, 0.168, ROSETTE, 9, false))
 	_eyes.visible = not frozen
+
+static func _eye_frame(side: float) -> Transform3D:
+	var turn := Basis(Vector3.UP, -0.414 * side) * Basis(Vector3.BACK, 0.14 * side)
+	return Models.at(Vector3(side * 0.144, 0.059, -0.362), turn)
 
 ## Every jaguar looks the same, so each part's mesh is built once and shared:
 ## spawning one in the middle of a run costs nothing.
@@ -91,6 +116,7 @@ func _part(parent: Node3D, build: Callable) -> void:
 	var key := _part_n
 	if not _meshes.has(key):
 		var m := Mesher.new()
+		m.soft = true
 		build.call(m)
 		_meshes[key] = m.commit()
 	var mi := MeshInstance3D.new()
