@@ -1,0 +1,157 @@
+diff --git a/project.godot b/project.godot
+index 0c173fb..fac0dc5 100644
+--- a/project.godot
++++ b/project.godot
+@@ -25,6 +25,9 @@ config/name.ios="Sunstone"
+ 
+ window/size/viewport_width=720
+ window/size/viewport_height=1280
++window/size/window_width_override=1200
++window/size/window_height_override=1600
++window/size/borderless=true
+ window/stretch/mode="canvas_items"
+ window/stretch/aspect="expand"
+ window/handheld/orientation=1
+@@ -50,3 +53,7 @@ renderer/rendering_method.mobile="gl_compatibility"
+ textures/vram_compression/import_etc2_astc=true
+ lights_and_shadows/directional_shadow/soft_shadow_filter_quality.mobile=2
+ anti_aliasing/quality/msaa_3d=2
++
++[editor]
++
++movie_writer/mjpeg_quality=0.95
+diff --git a/scripts/game.gd b/scripts/game.gd
+index 6143ab0..e5b48d4 100644
+--- a/scripts/game.gd
++++ b/scripts/game.gd
+@@ -188,10 +188,10 @@ var _invincible := false
+ ## Dev: `files/dev_shots` stages the store screenshots one by one (default
+ ## look, no event, can't die), freezing each and printing "[shot] name" so
+ ## the host can screencap it. The save is never touched.
+-var _shots := FileAccess.file_exists("user://dev_shots")
++var _shots := FileAccess.file_exists("user://dev_shots") or OS.get_environment("SUNSTONE_DEV") == "shots"
+ ## Dev: `files/dev_video` plays the promo-video sequence (title, every House,
+ ## the pack, dawn, the shop) by itself, printing "[video] name" at each cut.
+-var _video := FileAccess.file_exists("user://dev_video")
++var _video := FileAccess.file_exists("user://dev_video") or OS.get_environment("SUNSTONE_DEV") == "video"
+ var _force_blaze := -1.0 ## >= 0 holds a flare at that strength (shots)
+ var _tour_seed := 0 ## the tour plays the same road every time
+ var _page_scaled := false
+@@ -224,6 +224,11 @@ func _ready() -> void:
+ 	# Dev: files/dev_lang (e.g. "hi") shows the game in that language, for screenshots.
+ 	if OS.is_debug_build() and FileAccess.file_exists("user://dev_lang"):
+ 		GameUI.apply_language(FileAccess.get_file_as_string("user://dev_lang").strip_edges())
++	if OS.is_debug_build() and OS.get_environment("SUNSTONE_LANG") != "":
++		GameUI.apply_language(OS.get_environment("SUNSTONE_LANG"))
++	if OS.is_debug_build() and OS.get_environment("SUNSTONE_NOEVENT") != "":
++		Themes._dev_event = "none"
++		Themes.choose_event("none")
+ 	online = Online.new()
+ 	add_child(online)
+ 	online.firebase = Firebase.new()
+@@ -335,7 +340,18 @@ func _ready() -> void:
+ 	save.save_to_disk()
+ 	online.track("app_open", {"launches": save.launches, "runs": save.runs,
+ 		"version": str(ProjectSettings.get_setting("application/config/version", ""))})
+-	online.start(save)
++	if OS.is_debug_build() and OS.get_environment("SUNSTONE_SEED") != "":
++		# Capture-only: the Android store shots' progress, in memory, offline.
++		save.earned = 13500; save.spent = 1640; save.best = 4215; save.runs = 48
++		save.total_distance = 86400; save.total_drops = 13500; save.best_drops = 212
++		save.flares = 640; save.deepest_dusk = 0.92; save.play_seconds = 14200.0
++		var locked := ["far_5000", "no_flare_1000", "hair_breadth", "daily_7", "runs_50", "untouched"]
++		for g in Glyphs.DEFS:
++			if not locked.has(g.id):
++				save.glyphs[g.id] = "earned" if g.id == "drops_150" else "claimed"
++		ui.show_title(save)
++	else:
++		online.start(save)
+ 	if FileAccess.file_exists("user://perf_noui"):
+ 		ui.visible = false
+ 	if FileAccess.file_exists("user://perf_noworld"):
+@@ -2373,7 +2389,7 @@ func _run_video() -> void:
+ 	_tour_seed = 2024
+ 	await _wait(3.0)
+ 	_go_title()
+-	print("[video] title")
++	print("@" + str(Engine.get_frames_drawn()) + " [video] title")
+ 	await _wait(6.0)
+ 	_autopilot = true
+ 	_invincible = true
+@@ -2384,14 +2400,14 @@ func _run_video() -> void:
+ 			_go_title()
+ 			_dev_start = starts[k] + (5.0 if n == 1 and k == 0 else 1.0)
+ 			_start_run()
+-			print("[video] house:%s" % plan[k])
++			print("@" + str(Engine.get_frames_drawn()) + " [video] house:%s" % plan[k])
+ 			await _wait(11.0)
+ 	# The light failing, the pack at his heels.
+ 	_go_title()
+ 	_dev_start = 120.0
+ 	_dev_pack = true
+ 	_start_run()
+-	print("[video] pack")
++	print("@" + str(Engine.get_frames_drawn()) + " [video] pack")
+ 	await _wait(2.0)
+ 	light = 0.2
+ 	await _wait(7.0)
+@@ -2400,7 +2416,7 @@ func _run_video() -> void:
+ 	_go_title()
+ 	_dev_start = Nights.start(2) - 40.0
+ 	_start_run()
+-	print("[video] dawn")
++	print("@" + str(Engine.get_frames_drawn()) + " [video] dawn")
+ 	await _wait(10.0)
+ 	_autopilot = false
+ 	_invincible = false
+@@ -2409,31 +2425,31 @@ func _run_video() -> void:
+ 	await _wait(1.5)
+ 	ui._market_tab = 0
+ 	ui._open_market()
+-	print("[video] shop")
++	print("@" + str(Engine.get_frames_drawn()) + " [video] shop")
+ 	await _wait(6.0)
+ 	for i in [1, 2, 3]:
+ 		ui._market_tab = i
+ 		ui._fill_market()
+-		print("[video] shop:" + Shop.SHELVES[i])
++		print("@" + str(Engine.get_frames_drawn()) + " [video] shop:" + Shop.SHELVES[i])
+ 		await _wait(2.5)
+ 	ui._market.visible = false
+ 	ui._free_preview()
+ 	ui._open_glyphs()
+-	print("[video] glyphs")
++	print("@" + str(Engine.get_frames_drawn()) + " [video] glyphs")
+ 	await _wait(4.0)
+ 	ui.close_modal()
+ 	ui._open_daily()
+-	print("[video] daily")
++	print("@" + str(Engine.get_frames_drawn()) + " [video] daily")
+ 	await _wait(4.0)
+ 	ui.close_modal()
+-	print("[video] done")
++	print("@" + str(Engine.get_frames_drawn()) + " [video] done")
+ 
+ # ------------------------------------------------------------ store shots ---
+ 
+ ## Freezes the frame for the host to capture, then carries on.
+ func _hold(name: String) -> void:
+ 	get_tree().paused = true
+-	print("[shot] " + name)
++	print("[shot] " + name + " @" + str(Engine.get_frames_drawn()))
+ 	await get_tree().create_timer(3.0, true, false, true).timeout
+ 	get_tree().paused = false
+ 
+diff --git a/scripts/game_ui.gd b/scripts/game_ui.gd
+index f892cba..eab8d76 100644
+--- a/scripts/game_ui.gd
++++ b/scripts/game_ui.gd
+@@ -1969,7 +1969,7 @@ class ItemCard:
+ 
+ ## The Pass is a Play subscription: on iOS its shelf stays out of the shop
+ ## rather than promising it "soon" (App Review rejects placeholders).
+-var market_tabs: Array = Shop.SHELVES.filter(func(s: String) -> bool: return s != "Pass" or OS.get_name() != "iOS")
++var market_tabs: Array = Shop.SHELVES.filter(func(s: String) -> bool: return s != "Pass" or (OS.get_name() != "iOS" and OS.get_environment("SUNSTONE_IOS_UI") == ""))
+ var _shop_sel := {} ## shelf → selected item id
+ var _preview: SubViewport
+ var _preview_root: Node3D

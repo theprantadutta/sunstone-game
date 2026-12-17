@@ -1,6 +1,7 @@
 """Builds the Play Store art, in every listing language, from raw device shots.
 
     python tools/make_store_art.py [locale ...]
+    python tools/make_store_art.py --appstore [locale ...]
 
 Reads store/raw/<locale>/{phone,tablet}/NN_name.(png|jpg): the game's own
 screens, taken with files/dev_shots (+ files/dev_lang for the language) and
@@ -11,6 +12,11 @@ Captions come from store/captions.json. Writes, per locale:
                                              Play's 7-inch and 10-inch slots)
   store/screenshots/<locale>/feature.png     1024x500 feature graphic
 en-US is the default listing; the other locales are Play's localized graphics.
+
+--appstore makes the App Store sets the same way, from store/raw-ios/<locale>/
+{iphone,ipad}/ (captured on the Mac at 1290x2796 and 2064x2752), into
+store/appstore/<locale>/iphone/NN.jpg (1320x2868, 6.9") and ipad/NN.jpg
+(2064x2752, 13"). Same captions, frame and layout; no feature graphic.
 
 Text is laid out by headless Chrome (Pillow without libraqm can't shape
 Devanagari, Bengali or Arabic): each locale's caption bands and feature-graphic
@@ -39,8 +45,9 @@ PAPER = ROOT / "assets" / "ui" / "paper.png"
 INK = (27, 20, 16)
 PLUM = (32, 22, 55)
 
-# width, height, caption band height
-SIZES = {"phone": (1080, 2160, 360), "tablet": (1080, 1920, 330)}
+# width, height, caption band height, caption and line font sizes
+SIZES = {"phone": (1080, 2160, 360, 100, 44), "tablet": (1080, 1920, 330, 94, 44)}
+APPSTORE_SIZES = {"iphone": (1320, 2868, 440, 122, 54), "ipad": (2064, 2752, 420, 132, 58)}
 FEATURE = (1024, 500)
 RTL = {"ar"}
 
@@ -74,7 +81,7 @@ CSS = "".join([
 ]) + """
 *{margin:0;padding:0;box-sizing:border-box}
 body{width:%dpx;background:#000;overflow:hidden}
-.band{position:relative;width:1080px;background:url('%s');display:flex;flex-direction:column;
+.band{position:relative;background:url('%s');display:flex;flex-direction:column;
   align-items:center;justify-content:center;gap:14px;padding:0 70px}
 .band:before,.band:after{content:'';position:absolute;left:60px;right:60px;height:6px;background:#B8322A}
 .band:before{top:33px}.band:after{bottom:33px}
@@ -98,11 +105,12 @@ function fit(el, w, min){var s=parseFloat(getComputedStyle(el).fontSize);
 function fitLines(el, w, h, min){var s=parseFloat(getComputedStyle(el).fontSize);
   while((el.scrollHeight>h || el.scrollWidth>w) && s>min){s-=2; el.style.fontSize=s+'px';}}
 document.fonts.ready.then(function(){
-  document.querySelectorAll('.cap').forEach(function(e){fit(e, 940, 40)});
+  document.querySelectorAll('.cap').forEach(function(e){fit(e, e.parentElement.clientWidth-140, 40)});
   document.querySelectorAll('.line').forEach(function(e){
-    // One line if it fits at 34px or more; otherwise wrap at full size.
-    e.style.whiteSpace='nowrap'; fit(e, 940, 34);
-    if(e.scrollWidth>940){e.style.whiteSpace='normal'; e.style.fontSize='44px'; fitLines(e, 940, 120, 26);}
+    // One line if it fits at 34px or more (scaled with the band); otherwise wrap at full size.
+    var w=e.parentElement.clientWidth-140, k=e.parentElement.clientWidth/1080, full=e.style.fontSize;
+    e.style.whiteSpace='nowrap'; fit(e, w, 34*k);
+    if(e.scrollWidth>w){e.style.whiteSpace='normal'; e.style.fontSize=full; fitLines(e, w, 120*k, 26*k);}
   });
   document.querySelectorAll('.fsub,.ftag').forEach(function(e){fit(e, 450, 18)});
   document.querySelectorAll('.ftitle').forEach(function(e){fit(e, 460, 40)});
@@ -115,40 +123,41 @@ def esc(t):
     return t.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
 
-def render_text(locale, entry, subtitle, feature_bg):
-    """One page: 8 phone bands, 8 tablet bands, then the feature graphic.
-    Returns ({kind: [band images]}, feature image)."""
+def render_text(locale, entry, subtitle, feature_bg, sizes=SIZES):
+    """One page: 8 bands per kind (phone, tablet or iphone, ipad), then the
+    feature graphic. Returns ({kind: [band images]}, feature image)."""
     lang = locale.split("-")[0]
     rtl = lang in RTL
     d = ' dir="rtl"' if rtl else ""
     parts = []
-    for kind, (w, h, band_h) in SIZES.items():
+    for kind, (w, h, band_h, cap_px, line_px) in sizes.items():
         for cap, line in entry["shots"]:
-            parts.append('<div class="band"%s style="height:%dpx"><div class="cap" style="font-size:%dpx">%s</div>'
-                         '<div class="line" style="font-size:44px">%s</div></div>'
-                         % (d, band_h, 100 if kind == "phone" else 94, esc(cap), esc(line)))
+            parts.append('<div class="band"%s style="width:%dpx;height:%dpx"><div class="cap" style="font-size:%dpx">%s</div>'
+                         '<div class="line" style="font-size:%dpx">%s</div></div>'
+                         % (d, w, band_h, cap_px, esc(cap), line_px, esc(line)))
     parts.append('<div class="feat" style="background:url(\'%s\')"><div class="ftitle">SUNSTONE</div>'
                  '<div class="fsub"%s>%s</div><div class="frule"></div><div class="ftag"%s>%s</div></div>'
                  % (Path(feature_bg).as_uri(), d, esc(subtitle), d, esc(entry["tag"])))
-    total_h = sum(SIZES[k][2] * len(entry["shots"]) for k in SIZES) + FEATURE[1]
+    total_h = sum(sizes[k][2] * len(entry["shots"]) for k in sizes) + FEATURE[1]
+    page_w = max(v[0] for v in sizes.values())
     html = ('<!DOCTYPE html><html lang="%s"><head><meta charset="utf-8"><style>%s</style></head><body>%s%s</body></html>'
-            % (lang, CSS % (1080, PAPER.as_uri()), "".join(parts), FIT))
+            % (lang, CSS % (page_w, PAPER.as_uri()), "".join(parts), FIT))
     with tempfile.TemporaryDirectory() as tmp:
         page = Path(tmp) / "page.html"
         page.write_text(html, encoding="utf-8")
         shot = Path(tmp) / "shot.png"
         subprocess.run([chrome(), "--headless=new", "--disable-gpu", "--hide-scrollbars",
                         "--force-device-scale-factor=1", "--allow-file-access-from-files",
-                        "--virtual-time-budget=5000", "--window-size=1080,%d" % total_h,
+                        "--virtual-time-budget=5000", "--window-size=%d,%d" % (page_w, total_h),
                         "--screenshot=%s" % shot, page.as_uri()],
                        check=True, capture_output=True)
         sheet = Image.open(shot).convert("RGB")
         sheet.load()
     bands, y = {}, 0
-    for kind, (w, h, band_h) in SIZES.items():
+    for kind, (w, h, band_h, _, _) in sizes.items():
         bands[kind] = []
         for _ in entry["shots"]:
-            bands[kind].append(sheet.crop((0, y, 1080, y + band_h)))
+            bands[kind].append(sheet.crop((0, y, w, y + band_h)))
             y += band_h
     feature = sheet.crop((0, y, FEATURE[0], y + FEATURE[1]))
     return bands, feature
@@ -162,8 +171,8 @@ def raw_file(folder, name):
     sys.exit("missing raw shot %s in %s" % (name, folder))
 
 
-def screenshot(raw, band, kind):
-    W, H, band_h = SIZES[kind]
+def screenshot(raw, band, kind, sizes=SIZES):
+    W, H, band_h = sizes[kind][:3]
     canvas = sky(max(W, H)).crop((0, 0, W, H)) if W == H else sky(H).resize((W, H))
     canvas.paste(band, (0, 0))
     shot = Image.open(raw).convert("RGB")
@@ -206,7 +215,11 @@ def feature_background(raw_run, out):
 def main():
     data = json.loads((STORE / "captions.json").read_text(encoding="utf-8"))
     order = data["_order"]
-    locales = sys.argv[1:] or [k for k in data if not k.startswith("_")]
+    args = sys.argv[1:]
+    appstore = "--appstore" in args
+    args = [a for a in args if a != "--appstore"]
+    locales = args or [k for k in data if not k.startswith("_")]
+    sizes = APPSTORE_SIZES if appstore else SIZES
     strings = {}
     import csv
     with open(ROOT / "i18n" / "strings.csv", encoding="utf-8") as f:
@@ -217,20 +230,21 @@ def main():
         strings[code] = sub_row[i]
     for locale in locales:
         entry = data[locale]
-        raw = STORE / "raw" / locale
+        raw = STORE / ("raw-ios" if appstore else "raw") / locale
         lang = locale.split("-")[0]
         subtitle = strings.get(lang, "MAYA TEMPLE RUNNER") if lang != "en" else "MAYA TEMPLE RUNNER"
-        out = STORE / "screenshots" / locale
+        out = STORE / ("appstore" if appstore else "screenshots") / locale
         with tempfile.TemporaryDirectory() as tmp:
             bg = Path(tmp) / "feature_bg.png"
-            feature_background(raw_file(raw / "phone", "03_flare"), bg)
-            bands, feature = render_text(locale, entry, subtitle, bg)
-        for kind in SIZES:
+            feature_background(raw_file(raw / ("iphone" if appstore else "phone"), "03_flare"), bg)
+            bands, feature = render_text(locale, entry, subtitle, bg, sizes)
+        for kind in sizes:
             (out / kind).mkdir(parents=True, exist_ok=True)
             for i, name in enumerate(order):
-                img = screenshot(raw_file(raw / kind, name), bands[kind][i], kind)
+                img = screenshot(raw_file(raw / kind, name), bands[kind][i], kind, sizes)
                 img.save(out / kind / ("%02d.jpg" % (i + 1)), quality=92, optimize=True)
-        feature.save(out / "feature.png")
+        if not appstore:
+            feature.save(out / "feature.png")
         print("wrote", out.relative_to(ROOT))
 
 

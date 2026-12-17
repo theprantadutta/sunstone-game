@@ -31,3 +31,6 @@ addons/GodotApplePluginsAuthenticationServices/
 /docs/captures/
 /docs/evidence/
 __pycache__/
+
+# App Previews rendered by tools/appstore_capture (large; uploaded to App Store Connect)
+store/appstore-previews/

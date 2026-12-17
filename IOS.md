@@ -18,64 +18,59 @@ Connect, Firebase, AdMob). Commit messages carry no co-author or AI lines.
   Check frame pacing through the opening orbit, 450–473 m and the next
   night. Compare the full-detail title and shop with the chase camera.
   Android results cannot establish iPhone performance.
-- New App Store screenshots are still needed. App Store Connect requires
-  its own sizes, so capture them on an iPhone and iPad rather than reusing
-  the Play sets. Replace the old `store/appstore/` sets, and get the owner's
-  approval before changing the live listing. See the 2.0.0 section below.
+- New App Store screenshots and previews: done for 2.0.0 (see below).
 
-## 2.0.0 (December 2026): the redesign, to finish on the Mac
+## 2.0.0 (December 2026): the redesign
 
-Android is at **2.0.0 (code 13)**, merged to master on 2026-12-17 (the
-`polish/causeway-signals` redesign). The iOS preset is already bumped to
-**2.0.0 (build 13)** (`[preset.2.options]` `application/short_version`
-and `application/version`), so no bump is needed. Android and iOS share build 13 on purpose: keep their build numbers the same from now on. Remaining steps:
+Android is at **2.0.0 (code 13)**, merged to master on 2026-12-17. The iOS
+preset is **2.0.0 (build 13)** (`[preset.2.options]` `application/short_version`
+and `application/version`). Android and iOS share build 13 on purpose: keep
+their build numbers the same from now on.
 
-1. **Build and check on a real iPhone.** Export the iOS preset and run it.
-   Check the new icon (including the dark and tinted variants), the
-   splash-to-title handover, the localized subtitle under the wordmark, and
-   frame pacing on a continuous run. The Android budgets (60 fps, ≤300 draws,
-   ~90k primitives) were measured on the Tab A9 and the A24 only.
-2. **Screenshots for App Store Connect.** Do what was done for Play in
-   December 2026 (see `store/LISTING.md` → Store artwork), at Apple's sizes:
-   - **What exists:** the Play sets in `store/screenshots/<locale>/`
-     (12 languages, phone 1080×2160 and tablet 1080×1920, plus a feature
-     graphic), built by `python tools/make_store_art.py` from the raw
-     device shots in `store/raw/<locale>/{phone,tablet}/`. Captions for every
-     language are in `store/captions.json`. Reuse them, don't retranslate.
-   - **Sizes Apple needs:** 6.9" iPhone (1320×2868 or 1290×2796) and 13"
-     iPad (2064×2752). The old sets are in `store/appstore/iphone-6.9`,
-     `iphone-6.3` and `ipad-13`. Replace them.
-   - **Capture.** The game stages the shots itself: with a `dev_shots` file
-     in `user://`, a debug build plays the 8 store frames
-     (01_title … 08_glyphs), prints `[shot] <name>` and freezes each for
-     3 s, then prints `[shot] done`. A `dev_lang` file holding a game
-     language code (hi bn ar pt id es tr ru de it vi) sets the language.
-     On Android `tools/capture_store_shots.sh` does all of it over adb. On
-     iOS there's no run-as. Easiest is the Simulator (iPhone 16 Pro Max and
-     iPad Pro 13"): `xcrun simctl get_app_container booted
-     com.pranta.sunstone data` gives the container, so write the two files
-     into `Documents/` (Godot's `user://` on iOS), launch with `xcrun simctl
-     launch --console booted com.pranta.sunstone`, and on each `[shot]` line
-     run `xcrun simctl io booted screenshot <name>.png`. Loop over the 12
-     languages. Put the raws in `store/raw-ios/<locale>/{iphone,ipad}/`.
-   - **Build the art.** Add an `appstore` mode to `make_store_art.py`:
-     new SIZES entries for iphone (1320×2868) and ipad (2064×2752), reading
-     `store/raw-ios/`, writing `store/appstore/<locale>/{iphone,ipad}/`.
-     The caption band, frame and Chrome text layout stay as they are. On
-     the Mac set `CHROME="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"`.
-     Review a contact sheet of every language before uploading.
-   - **Locales.** Play → App Store: en-US, hi-IN→hi, bn-BD (App Store has no
-     Bengali, skip), ar→ar-SA, pt-BR, id, es-419→es-MX, tr-TR→tr,
-     ru-RU→ru, de-DE, it-IT→it, vi.
-   - **Upload** in App Store Connect → the app → 2.0.0 → each localization →
-     Previews and Screenshots, after the owner says go. Delete the old
-     screenshots first (max 10 per size).
-3. **What's New** text for 2.0.0: reuse the Play release notes in
-   `store/release-notes/2.0.0.txt` (12 languages, Play's tag format; paste
-   each block into its App Store localization).
-4. Submit 2.0.0 (build 13) for review, after the owner says go.
+**Done on the Mac (2026-12-17):**
 
-## To do next on the Mac (added 2026-11-24): languages
+- **App Store Connect:** version 2.0.0 created (1.4.2 stays live until 2.0.0
+  is released). All 12 localizations are filled in: What's New, promotional
+  text, description and keywords on the version page, plus name and subtitle
+  on App Information. The text is in `store/listings/appstore.json`, keyed
+  by Play locale with its `asc` language. It is the Play listing adapted for
+  iOS: sign in with Apple or email, no Sunstone Pass, and App Store limits
+  (name and subtitle 30, keywords 100, promo 170).
+  App Store languages: en-US, ar-SA, hi, bn-BD (Bangla is offered now),
+  pt-BR, id, es-MX, tr, ru, de-DE, it, vi.
+- **Screenshots:** `store/appstore/<locale>/{iphone,ipad}/01-08.jpg`
+  (iPhone 1320×2868, iPad 2064×2752), built by
+  `python3 tools/make_store_art.py --appstore [locale ...]` from the raws in
+  `store/raw-ios/<locale>/{iphone,ipad}/`. The old `iphone-6.9`, `iphone-6.3`
+  and `ipad-13` sets were removed. App Store Connect's iPhone slot is "iPhone
+  with Dynamic Island (medium display)", which takes 1206×2622 and scales to
+  every other iPhone. The 1320×2868 art is resized to that for upload
+  (`sips -z 2622 1206`). Uploaded for all 12 languages, iPhone and iPad,
+  replacing the 1.4.2 sets. The old files remain in the Asset Library.
+- **App Previews** (one per language and device): 27.5 s cut from the
+  `dev_video` sequence with the game's own music, iPhone 886×1920 and iPad
+  1200×1600, H.264 30 fps with AAC. The game UI is in the listing's language.
+- **CFBundleLocalizations** for the 12 languages is in the iOS preset's
+  `application/additional_plist_content`.
+
+**How the shots and previews were captured.** There's no working iOS
+Simulator here (Godot's simulator template is x86_64 only), so they are
+rendered with Godot's **Movie Maker on desktop macOS** at the exact pixel
+size. The scripts and the temporary game patch are in
+`tools/appstore_capture/` (see its README). The patch adds environment
+switches: shots or video sequence, language, no event, the iOS shop tabs,
+and a seeded offline save (11,860 sun-drops, best 4,215 m, 18 of 24 glyphs).
+Apply it, run the scripts, then revert it. Never commit the patch applied.
+
+**Still to do:**
+
+1. Export the iOS release build (with the language list) and upload build 13
+   (the owner uses Transporter). Check it on a real iPhone: icon, dark and
+   tinted variants, splash-to-title, the localized subtitle, frame pacing.
+2. Attach build 13 to 2.0.0. The 8 in-app purchases stay as they are.
+   Submit for review **after the owner says go**.
+
+## Languages (added 2026-11-24; App Store side done for 2.0.0)
 
 The game now ships in 11 languages besides English: hi, bn, ar, pt (Brazil), id,
 es (Latin America), tr, ru, de, it, vi. The in-game text is in
