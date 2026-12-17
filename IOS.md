@@ -6,6 +6,23 @@ Xcode. This is written for a coding agent (or a person) on that Mac. Read
 key files. Ask the owner before touching any external account (App Store
 Connect, Firebase, AdMob). Commit messages carry no co-author or AI lines.
 
+## Visual update to check on iPhone
+
+- Export the iOS preset again. It carries the new winged sun from
+  `assets/icon/icon.png` into the App Store build. Check the transparent
+  `icon_dark.png` and grayscale `icon_tinted.png` on the Home Screen too.
+- Cold launch on a physical iPhone. The updated `assets/icon/splash.png`
+  should stay centred on plum, then land in the title with no size jump
+  as the wings unfold. Check the counter gap and localized subtitle.
+- Profile a continuous run on iPhone with the new runner, sky, road and HUD.
+  Check frame pacing through the opening orbit, 450–473 m and the next
+  night. Compare the full-detail title and shop with the chase camera.
+  Android results cannot establish iPhone performance.
+- When the screenshots are recaptured, replace the old App Store Connect
+  artwork with the reviewed sets from `store/appstore/`. See
+  `store/LISTING.md` for the generator and capture work still pending.
+  Obtain the owner's approval before changing the live listing.
+
 ## To do next on the Mac (added 2026-11-24): languages
 
 The game now ships in 11 languages besides English: hi, bn, ar, pt (Brazil), id,
@@ -48,8 +65,8 @@ Mac session found, for whoever picks this up next:
   privacy answers (our data plus the Google Mobile Ads SDK's own privacy manifest),
   age rating 13+ and Free in 175 countries. In-app purchase review screenshots must
   be a device screenshot size (2064×2752 worked).
-- `tools/make_icon.py` `ios_variants()` draws the iOS 18 dark and tinted icons
-  (`assets/icon/icon_dark.png`, `icon_tinted.png`, wired into the iOS preset).
+- Regenerate the three iOS icons with `python tools/make_icon.py` and the
+  launch image with `python tools/make_splash.py`.
 
 ## Before anything else: three files from the owner
 

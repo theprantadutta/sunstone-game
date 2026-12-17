@@ -1,15 +1,37 @@
-# Play Store listing — Sunstone: Dusk Run
+# Store listing — Sunstone: Maya Temple Runner
 
-Everything to paste into Play Console. Art is in this folder:
-- `feature-graphic.png` (1024×500);
-- `screenshots/phone/01–08.png` (1080×2160) for the phone slot;
-- `screenshots/tablet-7in/01–08.png` and `screenshots/tablet-10in/01–08.png` (1080×1920, 9:16 as both slots require).
+## Icons
 
-Rebuild them with `python tools/make_store_art.py`, from the raw shots in `raw/`
-(committed). The raw shots come from the game's store-shots mode: on a debug
-build, `adb shell run-as com.pranta.sunstone touch files/dev_shots`, launch, and
-screencap each frame it freezes (it prints `[shot] <name>`); it never touches the save.
-App icon: `assets/icon/icon.png` (512×512 export of it for the listing).
+- Use `store/icon-512.png` for the Play listing. It is a 512×512 RGBA PNG
+  with the winged sun on the title sky. Leave the corners square.
+- The Android presets use `assets/icon/icon_192.png` for legacy launchers
+  and the two 432×432 layers `adaptive_foreground.png` and
+  `adaptive_background.png` for adaptive icons.
+- The App Store icon comes from the iOS preset in the exported build.
+  Its 1024×1024 source is `assets/icon/icon.png`. The preset also includes
+  `icon_dark.png` and `icon_tinted.png` from the same directory.
+- Regenerate all icon files with `python tools/make_icon.py`. Run
+  `python tools/make_splash.py` separately for the launch sun.
+
+## Store artwork still to replace
+
+The current marketing images show the old design. Update
+`tools/make_store_art.py` for the new palette, logo and Maya Temple Runner
+subtitle before generating new artwork. Recapture every raw shot with the
+new runner, road, sky and HUD. Rebuild and review all of these outputs.
+
+- `feature-graphic.png` (1024×500)
+- `screenshots/phone/01–08.png` (1080×2160)
+- `screenshots/tablet-7in/01–08.png` and `screenshots/tablet-10in/01–08.png`
+  (1080×1920, 9:16)
+- All App Store screenshot sets in `appstore/`
+
+To refresh `raw/`, use a debug build in store-shots mode. Set
+`adb shell run-as com.pranta.sunstone touch files/dev_shots`, launch and
+capture each frozen frame named by the `[shot]` log. Remove the flag with
+`adb shell run-as com.pranta.sunstone rm -f files/dev_shots` when finished.
+Run the updated generator against the new captures. Review the artwork
+locally before any separately authorized store update.
 
 ## App details
 
