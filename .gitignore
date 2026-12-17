@@ -21,3 +21,12 @@ addons/GodotApplePluginsAuthenticationServices/
 
 # macOS Finder files
 .DS_Store
+
+# Local performance reports, screen captures and comparison galleries
+/docs/dusk-run/
+/docs/quetzal/
+/docs/character-studio/
+/docs/runner-controls/
+/docs/causeway-signals/
+/docs/captures/
+/docs/evidence/
