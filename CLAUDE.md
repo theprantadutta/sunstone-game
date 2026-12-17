@@ -423,12 +423,14 @@ shelf is hidden on iOS (`GameUI.market_tabs`). iOS store art: `store/appstore/`.
 
 ## Release
 
-- **2.0.0 (build 13 on both Android and iOS)**, merged to master on 2026-12-17 and
-  not yet pushed or released: the redesign (new runner, road, sky, HUD, icon
-  and splash; jaguar attack, haze and stumble changes listed under Rules of
-  the run). The new Play icon is uploaded. The screenshots and feature graphics
-  in all 12 listing languages are built (see `store/LISTING.md`) but not uploaded
-  yet. iOS steps: `IOS.md` → 2.0.0.
+- **2.0.0 (build 13 on both Android and iOS; keep the two build numbers equal
+  from now on)**: the redesign (new runner, road, sky, HUD, icon and splash;
+  jaguar attack, haze and stumble changes listed under Rules of the run).
+  Android AAB sent for Play review on 2026-12-17 (100% rollout, release notes
+  in all 12 languages: `store/release-notes/2.0.0.txt`), together with the new
+  icon, screenshots and feature graphics for all 12 listing languages
+  (`store/LISTING.md`). Merged to master locally; not pushed. iOS steps:
+  `IOS.md` → 2.0.0.
 - **Android 1.4.3 (code 11)** was the Play release before (AAB built 2026-11-24, which
   the owner uploads). It's the 11 languages above, checked on the A24 and the tablet
   in every language (dev_shots + dev_lang). Arabic needs
