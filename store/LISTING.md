@@ -13,25 +13,42 @@
 - Regenerate all icon files with `python tools/make_icon.py`. Run
   `python tools/make_splash.py` separately for the launch sun.
 
-## Store artwork still to replace
+## Store artwork (2.0.0, December 2026)
 
-The current marketing images show the old design. Update
-`tools/make_store_art.py` for the new palette, logo and Maya Temple Runner
-subtitle before generating new artwork. Recapture every raw shot with the
-new runner, road, sky and HUD. Rebuild and review all of these outputs.
+Every Play listing language has its own set, built by
+`python tools/make_store_art.py [locale ...]` from `store/raw/<locale>/`:
 
-- `feature-graphic.png` (1024×500)
-- `screenshots/phone/01–08.png` (1080×2160)
-- `screenshots/tablet-7in/01–08.png` and `screenshots/tablet-10in/01–08.png`
-  (1080×1920, 9:16)
-- All App Store screenshot sets in `appstore/`
+- `screenshots/<locale>/phone/01–08.jpg` (1080×2160)
+- `screenshots/<locale>/tablet/01–08.jpg` (1080×1920, 9:16). Upload the same
+  set to **both** the 7-inch and the 10-inch tablet slots.
+- `screenshots/<locale>/feature.png` (1024×500 feature graphic)
 
-To refresh `raw/`, use a debug build in store-shots mode. Set
-`adb shell run-as com.pranta.sunstone touch files/dev_shots`, launch and
-capture each frozen frame named by the `[shot]` log. Remove the flag with
-`adb shell run-as com.pranta.sunstone rm -f files/dev_shots` when finished.
-Run the updated generator against the new captures. Review the artwork
-locally before any separately authorized store update.
+The locales match Play's listing codes: en-US (default), hi-IN, bn-BD, ar,
+pt-BR, id, es-419, tr-TR, ru-RU, de-DE, it-IT, vi. The captions are in
+`store/captions.json`: a headline and a small line for each shot, plus the
+feature graphic's tagline. House and menu names follow `i18n/strings.csv`.
+The generator lays out the text in headless Chrome, because Pillow cannot
+shape Devanagari, Bengali or Arabic without libraqm. Set `CHROME` if the
+browser isn't in the usual place.
+
+Store order: 04_pack, 03_flare, 02_leap, 05_fire, 06_dawn, 01_title, 07_shop,
+08_glyphs (`_order` in captions.json).
+
+**Capturing the raw shots** uses a debug build in store-shots mode, one
+language at a time, on the A24 (phone) and the Tab A9 (tablet):
+`run-as com.pranta.sunstone touch files/dev_shots`, then
+`echo <lang> > files/dev_lang` (the game's code: hi, pt, es, ...; nothing for
+English). Launch the game and grab a `screencap` each time logcat prints
+`[shot] <name>`, until `[shot] done`. Remove both flags afterwards. Shots mode
+uses the year-round look (events off) and leaves the save untouched. en-US raws
+are PNG and the other locales are JPEG (q90), which keeps the repo small.
+
+**Not yet on Play.** As of 2026-12-17 only the 2.0.0 icon was uploaded (the
+owner asked for that). These screenshots and the feature graphics are ready
+but waiting for the owner's go-ahead. Old listing assets in Play are named
+`nov-phone-*` and `nov-tablet7-*`.
+
+The App Store sets in `appstore/` still show the old design. See `IOS.md`.
 
 ## App details
 

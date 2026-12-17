@@ -9,7 +9,7 @@ from pathlib import Path
 from PIL import Image, ImageDraw, ImageFilter
 
 STORE = Path(__file__).resolve().parents[2]
-SRC = STORE / "feature-graphic.png"
+SRC = STORE / "screenshots" / "en-US" / "feature.png"
 OUT = STORE / "video" / "youtube-thumbnail-1280x720.png"
 W, H, FEATHER = 1280, 720, 60
 

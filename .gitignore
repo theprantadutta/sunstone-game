@@ -30,3 +30,4 @@ addons/GodotApplePluginsAuthenticationServices/
 /docs/causeway-signals/
 /docs/captures/
 /docs/evidence/
+__pycache__/

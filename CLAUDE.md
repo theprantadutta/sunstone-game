@@ -423,7 +423,13 @@ shelf is hidden on iOS (`GameUI.market_tabs`). iOS store art: `store/appstore/`.
 
 ## Release
 
-- **Android 1.4.3 (code 11)** is the next Play release (AAB built 2026-11-24, which
+- **2.0.0 (Android code 12, iOS build 13)**, merged to master on 2026-12-17 and
+  not yet pushed or released: the redesign (new runner, road, sky, HUD, icon
+  and splash; jaguar attack, haze and stumble changes listed under Rules of
+  the run). The new Play icon is uploaded. The screenshots and feature graphics
+  in all 12 listing languages are built (see `store/LISTING.md`) but not uploaded
+  yet. iOS steps: `IOS.md` → 2.0.0.
+- **Android 1.4.3 (code 11)** was the Play release before (AAB built 2026-11-24, which
   the owner uploads). It's the 11 languages above, checked on the A24 and the tablet
   in every language (dev_shots + dev_lang). Arabic needs
   `internationalization/rendering/root_node_layout_direction=1` (LTR) in
@@ -458,12 +464,13 @@ shelf is hidden on iOS (`GameUI.market_tabs`). iOS store art: `store/appstore/`.
   `61:D9:FE:78:02:71:C8:1E:9C:4E:3A:1B:12:0C:A1:A0:2C:6D:32:96`.
 - Release builds call `https://sunstone.pranta.dev` (debug: the LAN dev API).
 - Store copy, Data safety / content rating answers, IAP product table and the
-  release checklist: **`store/LISTING.md`**. Art: `store/screenshots/{phone,tablet-7in,tablet-10in}/`
-  and `store/feature-graphic.png`. Promo video + YouTube thumbnail: `store/video/`
+  release checklist: **`store/LISTING.md`**. Art, per Play listing locale:
+  `store/screenshots/<locale>/{phone,tablet}/NN.jpg` and `feature.png`
+  (the tablet set goes in both the 7- and 10-inch slots). Promo video + YouTube thumbnail: `store/video/`
   (tools and recipe in `store/video/tools/`). Store listing experiment assets: `store/experiments/`
-  (icon B: `python tools/make_icon_variant.py`). Regenerate with `python tools/make_store_art.py`
-  from raw shots in `store/raw/{phone,tablet}/` (committed, same file names as
-  `SHOTS` in the tool).
+  (icon B: `python tools/make_icon_variant.py`). Regenerate with `python tools/make_store_art.py [locale ...]`
+  from raw shots in `store/raw/<locale>/{phone,tablet}/` (committed) and the
+  captions in `store/captions.json`. The text is laid out by headless Chrome.
 - Privacy policy, terms and refund policy: `legal/{privacy,terms,refund}.md` (shown in-game
   under Settings → Privacy & terms; host the same files for the stores).
 

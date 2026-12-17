@@ -18,10 +18,40 @@ Connect, Firebase, AdMob). Commit messages carry no co-author or AI lines.
   Check frame pacing through the opening orbit, 450–473 m and the next
   night. Compare the full-detail title and shop with the chase camera.
   Android results cannot establish iPhone performance.
-- When the screenshots are recaptured, replace the old App Store Connect
-  artwork with the reviewed sets from `store/appstore/`. See
-  `store/LISTING.md` for the generator and capture work still pending.
-  Obtain the owner's approval before changing the live listing.
+- New App Store screenshots are still needed. App Store Connect requires
+  its own sizes, so capture them on an iPhone and iPad rather than reusing
+  the Play sets. Replace the old `store/appstore/` sets, and get the owner's
+  approval before changing the live listing. See the 2.0.0 section below.
+
+## 2.0.0 (December 2026): the redesign, to finish on the Mac
+
+Android is at **2.0.0 (code 12)**, merged to master on 2026-12-17 (the
+`polish/causeway-signals` redesign). The iOS preset is already bumped to
+**2.0.0 (build 13)** (`[preset.2.options]` `application/short_version`
+and `application/version`), so no bump is needed. Remaining steps:
+
+1. **Build and check on a real iPhone.** Export the iOS preset and run it.
+   Check the new icon (including the dark and tinted variants), the
+   splash-to-title handover, the localized subtitle under the wordmark, and
+   frame pacing on a continuous run. The Android budgets (60 fps, ≤300 draws,
+   ~90k primitives) were measured on the Tab A9 and the A24 only.
+2. **Screenshots.** The Play sets live in `store/screenshots/<locale>/`
+   (12 languages, built by `tools/make_store_art.py` from
+   `store/raw/<locale>/`). App Store Connect needs 6.9" iPhone (1320×2868 or
+   1290×2796) and 13" iPad (2064×2752) sizes. The simplest route is to run
+   the same `dev_shots` sequence on an iPhone and iPad simulator or device.
+   On iOS there's no `run-as`; drop a `dev_shots` file into the app's
+   `user://` folder (Documents) through Xcode → Devices → Download/Replace
+   Container, or temporarily set `_shots = true` in `game.gd` for a local
+   build only. Then add an `appstore` mode to `make_store_art.py` with those
+   sizes. The captions in `store/captions.json` can be reused. Map Play
+   locales to App Store ones: hi-IN→hi, bn-BD→(App Store has no Bengali;
+   use en), ar→ar-SA, pt-BR, id, es-419→es-MX, tr-TR→tr, ru-RU→ru,
+   de-DE→de-DE, it-IT→it, vi.
+3. **What's New** text for 2.0.0: a new look for the whole game (runner,
+   road, sky, HUD, icon), easier-to-read jaguar attacks, smoother swipes. The
+   Play release notes, once written, can be reused.
+4. Submit 2.0.0 (build 13) for review, after the owner says go.
 
 ## To do next on the Mac (added 2026-11-24): languages
 

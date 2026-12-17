@@ -1,0 +1,160 @@
+{
+  "_order": ["04_pack", "03_flare", "02_leap", "05_fire", "06_dawn", "01_title", "07_shop", "08_glyphs"],
+  "_note": "Store screenshot captions per Play listing locale: [headline, small line] in _order, plus the feature graphic's tagline. House and menu names match the game's own translations (i18n/strings.csv).",
+  "en-US": {
+    "shots": [
+      ["Outrun the jaguars", "Let your light die and the pack catches you."],
+      ["Freeze them to stone", "Tap to flare: your light stops every jaguar."],
+      ["Swipe. Leap. Slide.", "Three lanes through the Maya temple."],
+      ["Six deadly Houses", "Gloom, Knives, Cold, Jaguars, Bats and Fire."],
+      ["Make it to dawn", "Then the next night runs faster."],
+      ["Carry the sun", "An endless runner, one night at a time."],
+      ["Choose your runner", "Runners, outfits, hats and stone hues."],
+      ["24 glyphs to earn", "Daily dusk, ranks and gifts every day."]
+    ],
+    "tag": "Outrun the jaguars till dawn"
+  },
+  "hi-IN": {
+    "shots": [
+      ["जगुआरों से आगे भागो", "रोशनी बुझी, तो झुंड तुम्हें पकड़ लेगा।"],
+      ["उन्हें पत्थर बना दो", "टैप करो: तुम्हारी रोशनी हर जगुआर को रोक देती है।"],
+      ["स्वाइप. छलांग. स्लाइड.", "माया मंदिर की तीन लेन।"],
+      ["छह जानलेवा भवन", "अंधकार, छुरी, शीत, जगुआर, चमगादड़ और अग्नि।"],
+      ["भोर तक पहुँचो", "फिर अगली रात और तेज़ दौड़ती है।"],
+      ["सूरज को साथ ले चलो", "एक अंतहीन दौड़, रात दर रात।"],
+      ["अपना धावक चुनो", "धावक, पोशाकें, टोपियाँ और पत्थरों के रंग।"],
+      ["कमाने को 24 ग्लिफ़", "रोज़ की सांझ, रैंक और रोज़ तोहफ़े।"]
+    ],
+    "tag": "भोर तक जगुआरों से बचो"
+  },
+  "bn-BD": {
+    "shots": [
+      ["জাগুয়ারদের পেছনে ফেলো", "আলো নিভে গেলে দলটা তোমাকে ধরে ফেলবে।"],
+      ["ওদের পাথর বানিয়ে দাও", "ট্যাপ করো: তোমার আলো সব জাগুয়ার থামিয়ে দেয়।"],
+      ["সোয়াইপ. লাফ. স্লাইড.", "মায়া মন্দিরের তিন লেনে।"],
+      ["ছয়টি ভয়ংকর ঘর", "আঁধার, ছুরি, শীত, জাগুয়ার, বাদুড় আর আগুন।"],
+      ["ভোর পর্যন্ত টিকে থাকো", "তারপর পরের রাত আরও দ্রুত।"],
+      ["সূর্যকে বয়ে নাও", "অন্তহীন দৌড়, রাতের পর রাত।"],
+      ["তোমার দৌড়বিদ বাছো", "দৌড়বিদ, পোশাক, টুপি আর পাথরের রং।"],
+      ["জেতার জন্য ২৪টি গ্লিফ", "গোধূলি, র‍্যাংক আর প্রতিদিন উপহার।"]
+    ],
+    "tag": "ভোর পর্যন্ত জাগুয়ারদের এড়াও"
+  },
+  "ar": {
+    "shots": [
+      ["اسبق الجاغوار", "إن خبا ضوؤك، أمسك بك القطيع."],
+      ["حوّلها إلى حجر", "انقر للتوهج: ضوؤك يوقف كل جاغوار."],
+      ["اسحب. اقفز. انزلق.", "ثلاثة مسارات عبر معبد المايا."],
+      ["ستة بيوت قاتلة", "الظلمة والسكاكين والبرد والجاغوار والخفافيش والنار."],
+      ["اصمد حتى الفجر", "ثم تنطلق الليلة التالية أسرع."],
+      ["احمل الشمس", "ركض لا ينتهي، ليلة بعد ليلة."],
+      ["اختر عدّاءك", "عدّاؤون وأزياء وقبعات وألوان للأحجار."],
+      ["24 نقشًا لتربحها", "غسق اليوم والتصنيف وهدايا كل يوم."]
+    ],
+    "tag": "اسبق الجاغوار حتى الفجر"
+  },
+  "pt-BR": {
+    "shots": [
+      ["Fuja dos jaguares", "Deixe sua luz apagar e a matilha te pega."],
+      ["Transforme-os em pedra", "Toque para brilhar: sua luz para todo jaguar."],
+      ["Deslize. Pule. Escorregue.", "Três pistas pelo templo maia."],
+      ["Seis Casas mortais", "Escuridão, Facas, Frio, Jaguares, Morcegos e Fogo."],
+      ["Chegue à aurora", "E a próxima noite corre mais rápido."],
+      ["Carregue o sol", "Uma corrida sem fim, uma noite de cada vez."],
+      ["Escolha seu corredor", "Corredores, roupas, chapéus e cores de pedra."],
+      ["24 glifos para ganhar", "Crepúsculo diário, rankings e presentes todo dia."]
+    ],
+    "tag": "Fuja dos jaguares até a aurora"
+  },
+  "id": {
+    "shots": [
+      ["Kalahkan para jaguar", "Biarkan cahayamu padam dan kawanan itu menangkapmu."],
+      ["Jadikan mereka batu", "Ketuk untuk menyala: cahayamu menghentikan semua jaguar."],
+      ["Geser. Lompat. Meluncur.", "Tiga jalur menembus kuil Maya."],
+      ["Enam Rumah maut", "Kelam, Pisau, Dingin, Jaguar, Kelelawar, dan Api."],
+      ["Bertahan sampai fajar", "Lalu malam berikutnya berlari lebih cepat."],
+      ["Bawa sang matahari", "Lari tanpa akhir, malam demi malam."],
+      ["Pilih pelarimu", "Pelari, pakaian, topi, dan warna batu."],
+      ["24 glif untuk diraih", "Senja harian, peringkat, dan hadiah setiap hari."]
+    ],
+    "tag": "Lari dari jaguar sampai fajar"
+  },
+  "es-419": {
+    "shots": [
+      ["Escapa de los jaguares", "Si tu luz se apaga, la manada te atrapa."],
+      ["Conviértelos en piedra", "Toca para destellar: tu luz detiene a cada jaguar."],
+      ["Desliza. Salta. Agáchate.", "Tres carriles por el templo maya."],
+      ["Seis Casas mortales", "Penumbra, Cuchillos, Frío, Jaguares, Murciélagos y Fuego."],
+      ["Llega al amanecer", "Y la siguiente noche corre más rápido."],
+      ["Lleva el sol", "Una carrera sin fin, noche tras noche."],
+      ["Elige tu corredor", "Corredores, atuendos, sombreros y colores de piedra."],
+      ["24 glifos por ganar", "Ocaso diario, rankings y regalos cada día."]
+    ],
+    "tag": "Escapa de los jaguares hasta el amanecer"
+  },
+  "tr-TR": {
+    "shots": [
+      ["Jaguarlardan kaç", "Işığın sönerse sürü seni yakalar."],
+      ["Onları taşa çevir", "Parlamak için dokun: ışığın her jaguarı durdurur."],
+      ["Kaydır. Zıpla. Eğil.", "Maya tapınağında üç şerit."],
+      ["Altı ölümcül Ev", "Kasvet, Bıçaklar, Soğuk, Jaguarlar, Yarasalar ve Ateş."],
+      ["Şafağa ulaş", "Sonra bir sonraki gece daha hızlı koşar."],
+      ["Güneşi taşı", "Sonsuz bir koşu, gece gece."],
+      ["Koşucunu seç", "Koşucular, kıyafetler, şapkalar ve taş renkleri."],
+      ["Kazanılacak 24 glif", "Günbatımı, sıralama ve her gün hediyeler."]
+    ],
+    "tag": "Şafağa kadar jaguarlardan kaç"
+  },
+  "ru-RU": {
+    "shots": [
+      ["Убеги от ягуаров", "Погаснет свет — и стая тебя настигнет."],
+      ["Обрати их в камень", "Коснись, чтобы вспыхнуть: свет останавливает ягуаров."],
+      ["Свайп. Прыжок. Подкат.", "Три полосы через храм майя."],
+      ["Шесть смертельных Домов", "Мрак, Ножи, Холод, Ягуары, Летучие мыши и Огонь."],
+      ["Доживи до рассвета", "А следующая ночь будет быстрее."],
+      ["Неси солнце", "Бесконечный забег, ночь за ночью."],
+      ["Выбери бегуна", "Бегуны, наряды, шляпы и цвета камня."],
+      ["24 глифа в награду", "Сумерки, рейтинги и подарки каждый день."]
+    ],
+    "tag": "Убегай от ягуаров до рассвета"
+  },
+  "de-DE": {
+    "shots": [
+      ["Entkomme den Jaguaren", "Erlischt dein Licht, holt dich das Rudel ein."],
+      ["Verwandle sie in Stein", "Tippe zum Aufleuchten: Dein Licht stoppt jeden Jaguar."],
+      ["Wischen. Springen. Rutschen.", "Drei Spuren durch den Maya-Tempel."],
+      ["Sechs tödliche Häuser", "Finsternis, Messer, Kälte, Jaguare, Fledermäuse und Feuer."],
+      ["Schaffe es bis zum Morgen", "Dann wird die nächste Nacht schneller."],
+      ["Trage die Sonne", "Ein Endlos-Lauf, Nacht für Nacht."],
+      ["Wähle deinen Läufer", "Läufer, Outfits, Hüte und Steinfarben."],
+      ["24 Glyphen zu verdienen", "Abendlauf, Ranglisten und täglich Geschenke."]
+    ],
+    "tag": "Lauf den Jaguaren bis zum Morgen davon"
+  },
+  "it-IT": {
+    "shots": [
+      ["Sfuggi ai giaguari", "Se la tua luce si spegne, il branco ti prende."],
+      ["Trasformali in pietra", "Tocca per brillare: la tua luce ferma ogni giaguaro."],
+      ["Scorri. Salta. Scivola.", "Tre corsie nel tempio maya."],
+      ["Sei Case mortali", "Oscurità, Coltelli, Freddo, Giaguari, Pipistrelli e Fuoco."],
+      ["Arriva all'alba", "Poi la notte successiva corre più veloce."],
+      ["Porta il sole", "Una corsa infinita, una notte alla volta."],
+      ["Scegli il tuo corridore", "Corridori, abiti, cappelli e colori delle pietre."],
+      ["24 glifi da ottenere", "Crepuscolo, classifiche e regali ogni giorno."]
+    ],
+    "tag": "Sfuggi ai giaguari fino all'alba"
+  },
+  "vi": {
+    "shots": [
+      ["Chạy thoát báo đốm", "Để ánh sáng tắt, cả bầy sẽ bắt được bạn."],
+      ["Biến chúng thành đá", "Chạm để lóe sáng: ánh sáng chặn mọi con báo."],
+      ["Vuốt. Nhảy. Trượt.", "Ba làn đường xuyên đền Maya."],
+      ["Sáu Ngôi Nhà chết chóc", "U Tối, Dao, Giá Lạnh, Báo Đốm, Dơi và Lửa."],
+      ["Sống đến bình minh", "Rồi đêm sau sẽ chạy nhanh hơn."],
+      ["Mang theo mặt trời", "Chạy bất tận, từng đêm một."],
+      ["Chọn người chạy", "Người chạy, trang phục, mũ và màu đá."],
+      ["24 ký hiệu để giành", "Hoàng hôn, xếp hạng và quà mỗi ngày."]
+    ],
+    "tag": "Thoát báo đốm đến bình minh"
+  }
+}

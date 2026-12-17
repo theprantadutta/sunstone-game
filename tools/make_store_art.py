@@ -1,172 +1,237 @@
-"""Builds the Play Store art from raw device screenshots, in the Codex style.
+"""Builds the Play Store art, in every listing language, from raw device shots.
 
-    python tools/make_store_art.py [store/raw]
+    python tools/make_store_art.py [locale ...]
 
-Reads <raw>/phone/*.png (a 1080-wide phone) and <raw>/tablet/*.png (the Tab A9,
-800 wide), taken with `adb exec-out screencap -p`, and writes:
-  store/screenshots/phone/NN.png   1080x2160 (Play's 2:1 limit)
-  store/screenshots/tablet-7in/NN.png   1080x1920 (9:16, as Play's 7-inch and
-  store/screenshots/tablet-10in/NN.png  10-inch tablet slots both require)
-  store/feature-graphic.png        1024x500
-Raw shots live in store/raw/ (committed, so any machine can rebuild the art).
+Reads store/raw/<locale>/{phone,tablet}/NN_name.(png|jpg): the game's own
+screens, taken with files/dev_shots (+ files/dev_lang for the language) and
+`adb exec-out screencap -p` (phone: the A24, 1080 wide; tablet: the Tab A9).
+Captions come from store/captions.json. Writes, per locale:
+  store/screenshots/<locale>/phone/NN.jpg    1080x2160 (Play's 2:1 limit)
+  store/screenshots/<locale>/tablet/NN.jpg   1080x1920 (9:16: goes in BOTH
+                                             Play's 7-inch and 10-inch slots)
+  store/screenshots/<locale>/feature.png     1024x500 feature graphic
+en-US is the default listing; the other locales are Play's localized graphics.
+
+Text is laid out by headless Chrome (Pillow without libraqm can't shape
+Devanagari, Bengali or Arabic): each locale's caption bands and feature-graphic
+type are one HTML page, screenshotted once and cut up here. Set CHROME to the
+browser's path if it isn't in the usual place (macOS: Google Chrome.app).
 """
+import json
+import math
 import os
+import subprocess
 import sys
+import tempfile
+from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw
 
-ROOT = os.path.join(os.path.dirname(__file__), "..")
-OUT = os.path.join(ROOT, "store")
-DELA = os.path.join(ROOT, "assets", "fonts", "DelaGothicOne-Regular.ttf")
-NUNITO = os.path.join(ROOT, "assets", "fonts", "Nunito-Variable.ttf")
-PAPER = os.path.join(ROOT, "assets", "ui", "paper.png")
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from make_icon import sky  # noqa: E402
+from make_splash import draw as draw_glyph  # noqa: E402
+
+ROOT = Path(__file__).resolve().parents[1]
+STORE = ROOT / "store"
+FONTS = ROOT / "assets" / "fonts"
+PAPER = ROOT / "assets" / "ui" / "paper.png"
 
 INK = (27, 20, 16)
-CINNABAR = (184, 50, 42)
-OCHRE = (227, 168, 47)
-DUSK_TOP = (42, 27, 61)
-DUSK_LOW = (240, 154, 94)
+PLUM = (32, 22, 55)
 
-# (raw file, caption, small line) — in store order (Play shows up to 8).
-SHOTS = [
-    # Action first: the store feed shows only the first two or three.
-    # Nov 2026: 6% of visitors installed, so the chase and the flare (the two
-    # things no other temple runner has) lead.
-    ("04_pack.png", "Outrun the jaguars", "Let your light die and the pack catches you."),
-    ("03_flare.png", "Freeze them to stone", "Tap to flare: your light stops every jaguar."),
-    ("02_leap.png", "Swipe. Leap. Slide.", "Three lanes through the Maya temple."),
-    ("05_fire.png", "Six deadly Houses", "Gloom, Knives, Cold, Jaguars, Bats and Fire."),
-    ("06_dawn.png", "Make it to dawn", "Then the next night runs faster."),
-    ("01_title.png", "Carry the sun", "An endless runner, one night at a time."),
-    ("07_shop.png", "Choose your runner", "Runners, outfits, hats and stone hues."),
-    ("08_glyphs.png", "24 glyphs to earn", "Daily dusk, ranks and gifts every day."),
+# width, height, caption band height
+SIZES = {"phone": (1080, 2160, 360), "tablet": (1080, 1920, 330)}
+FEATURE = (1024, 500)
+RTL = {"ar"}
+
+CHROMES = [
+    os.environ.get("CHROME", ""),
+    r"C:\Program Files\Google\Chrome\Application\chrome.exe",
+    r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
+    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+    "/usr/bin/google-chrome",
 ]
-SIZES = {"phone": (1080, 2160, 360), "tablet": (1080, 1920, 340)} # width, height, caption band
-# Where each set goes: Play wants tablet shots in two slots (7- and 10-inch),
-# both 9:16; one 1080x1920 set meets both rules.
-DESTS = {"phone": ["phone"], "tablet": ["tablet-7in", "tablet-10in"]}
 
 
-def paper(w, h):
-    tile = Image.open(PAPER).convert("RGB")
-    img = Image.new("RGB", (w, h))
-    for y in range(0, h, tile.height):
-        for x in range(0, w, tile.width):
-            img.paste(tile, (x, y))
-    return img
+def chrome():
+    for c in CHROMES:
+        if c and Path(c).exists():
+            return c
+    sys.exit("No Chrome found: set CHROME to its path.")
 
 
-def gradient(w, h):
-    img = Image.new("RGB", (w, h))
-    d = ImageDraw.Draw(img)
-    for y in range(h):
-        t = y / (h - 1)
-        d.line([(0, y), (w, y)], fill=tuple(int(DUSK_TOP[i] + (DUSK_LOW[i] - DUSK_TOP[i]) * t) for i in range(3)))
-    return img
+def font_face(name, file, weight="100 900"):
+    # Dela has one heavy weight: declared as 900 so Chrome never fakes a bold.
+    return "@font-face{font-family:%s;src:url('%s');font-weight:%s}" % (name, (FONTS / file).as_uri(), weight)
 
 
-def rule(d, x0, x1, y, width=6):
-    d.line([(x0, y), (x1, y)], fill=CINNABAR, width=width)
+CSS = "".join([
+    font_face("Dela", "DelaGothicOne-Regular.ttf", "900"),
+    font_face("Nunito", "Nunito-Variable.ttf"),
+    font_face("NDeva", "NotoSansDevanagari.ttf"),
+    font_face("NBeng", "NotoSansBengali.ttf"),
+    font_face("NArab", "NotoSansArabic.ttf"),
+]) + """
+*{margin:0;padding:0;box-sizing:border-box}
+body{width:%dpx;background:#000;overflow:hidden}
+.band{position:relative;width:1080px;background:url('%s');display:flex;flex-direction:column;
+  align-items:center;justify-content:center;gap:14px;padding:0 70px}
+.band:before,.band:after{content:'';position:absolute;left:60px;right:60px;height:6px;background:#B8322A}
+.band:before{top:33px}.band:after{bottom:33px}
+.cap{font-family:Dela,NDeva,NBeng,NArab;font-weight:900;color:#1B1410;white-space:nowrap;line-height:1.25}
+.line{font-family:Nunito,NDeva,NBeng,NArab;font-weight:900;color:#B8322A;text-align:center;line-height:1.2}
+.feat{position:relative;width:1024px;height:500px}
+.ftitle{position:absolute;left:58px;top:192px;font-family:Dela;font-weight:900;font-size:96px;color:#FAF0DC;
+  text-shadow:6px 6px 0 #B8322A;white-space:nowrap}
+.fsub{position:absolute;left:62px;top:322px;font-family:Nunito,NDeva,NBeng,NArab;font-weight:900;font-size:40px;
+  color:#E3A82F;white-space:nowrap;letter-spacing:1px}
+.frule{position:absolute;left:64px;top:392px;width:236px;height:6px;background:#B8322A}
+.ftag{position:absolute;left:62px;top:410px;font-family:Nunito,NDeva,NBeng,NArab;font-weight:800;font-size:32px;
+  color:#EFE3C8;white-space:nowrap}
+[dir=rtl] .fsub,[dir=rtl] .ftag{text-align:left}
+"""
+
+FIT = """
+<script>
+function fit(el, w, min){var s=parseFloat(getComputedStyle(el).fontSize);
+  while(el.scrollWidth>w && s>min){s-=2; el.style.fontSize=s+'px';}}
+function fitLines(el, w, h, min){var s=parseFloat(getComputedStyle(el).fontSize);
+  while((el.scrollHeight>h || el.scrollWidth>w) && s>min){s-=2; el.style.fontSize=s+'px';}}
+document.fonts.ready.then(function(){
+  document.querySelectorAll('.cap').forEach(function(e){fit(e, 940, 40)});
+  document.querySelectorAll('.line').forEach(function(e){
+    // One line if it fits at 34px or more; otherwise wrap at full size.
+    e.style.whiteSpace='nowrap'; fit(e, 940, 34);
+    if(e.scrollWidth>940){e.style.whiteSpace='normal'; e.style.fontSize='44px'; fitLines(e, 940, 120, 26);}
+  });
+  document.querySelectorAll('.fsub,.ftag').forEach(function(e){fit(e, 450, 18)});
+  document.querySelectorAll('.ftitle').forEach(function(e){fit(e, 460, 40)});
+  document.body.setAttribute('data-ready','1');
+});
+</script>"""
 
 
-def fitted(path, text, size, width, weight=None):
-    """The font at [size], shrunk until [text] fits in [width]."""
-    while True:
-        f = ImageFont.truetype(path, size)
-        if weight:
-            f.set_variation_by_axes([weight])
-        if ImageDraw.Draw(Image.new("RGB", (1, 1))).textlength(text, font=f) <= width or size <= 20:
-            return f
-        size -= 2
+def esc(t):
+    return t.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
 
-def centered(d, text, font, cx, y, fill):
-    w = d.textlength(text, font=font)
-    d.text((cx - w / 2, y), text, font=font, fill=fill)
+def render_text(locale, entry, subtitle, feature_bg):
+    """One page: 8 phone bands, 8 tablet bands, then the feature graphic.
+    Returns ({kind: [band images]}, feature image)."""
+    lang = locale.split("-")[0]
+    rtl = lang in RTL
+    d = ' dir="rtl"' if rtl else ""
+    parts = []
+    for kind, (w, h, band_h) in SIZES.items():
+        for cap, line in entry["shots"]:
+            parts.append('<div class="band"%s style="height:%dpx"><div class="cap" style="font-size:%dpx">%s</div>'
+                         '<div class="line" style="font-size:44px">%s</div></div>'
+                         % (d, band_h, 100 if kind == "phone" else 94, esc(cap), esc(line)))
+    parts.append('<div class="feat" style="background:url(\'%s\')"><div class="ftitle">SUNSTONE</div>'
+                 '<div class="fsub"%s>%s</div><div class="frule"></div><div class="ftag"%s>%s</div></div>'
+                 % (Path(feature_bg).as_uri(), d, esc(subtitle), d, esc(entry["tag"])))
+    total_h = sum(SIZES[k][2] * len(entry["shots"]) for k in SIZES) + FEATURE[1]
+    html = ('<!DOCTYPE html><html lang="%s"><head><meta charset="utf-8"><style>%s</style></head><body>%s%s</body></html>'
+            % (lang, CSS % (1080, PAPER.as_uri()), "".join(parts), FIT))
+    with tempfile.TemporaryDirectory() as tmp:
+        page = Path(tmp) / "page.html"
+        page.write_text(html, encoding="utf-8")
+        shot = Path(tmp) / "shot.png"
+        subprocess.run([chrome(), "--headless=new", "--disable-gpu", "--hide-scrollbars",
+                        "--force-device-scale-factor=1", "--allow-file-access-from-files",
+                        "--virtual-time-budget=5000", "--window-size=1080,%d" % total_h,
+                        "--screenshot=%s" % shot, page.as_uri()],
+                       check=True, capture_output=True)
+        sheet = Image.open(shot).convert("RGB")
+        sheet.load()
+    bands, y = {}, 0
+    for kind, (w, h, band_h) in SIZES.items():
+        bands[kind] = []
+        for _ in entry["shots"]:
+            bands[kind].append(sheet.crop((0, y, 1080, y + band_h)))
+            y += band_h
+    feature = sheet.crop((0, y, FEATURE[0], y + FEATURE[1]))
+    return bands, feature
 
 
-def screenshot(raw, caption, line, kind="phone"):
+def raw_file(folder, name):
+    for ext in (".png", ".jpg"):
+        p = folder / (name + ext)
+        if p.exists():
+            return p
+    sys.exit("missing raw shot %s in %s" % (name, folder))
+
+
+def screenshot(raw, band, kind):
     W, H, band_h = SIZES[kind]
-    canvas = gradient(W, H)
-    band = paper(W, band_h)
-    bd = ImageDraw.Draw(band)
-    rule(bd, 60, W - 60, 36)
-    rule(bd, 60, W - 60, band_h - 36)
-    centered(bd, caption, fitted(DELA, caption, 104, W - 120), W / 2, band_h * 0.19, INK)
-    centered(bd, line, fitted(NUNITO, line, 44, W - 120, 900), W / 2, band_h * 0.62, CINNABAR)
+    canvas = sky(max(W, H)).crop((0, 0, W, H)) if W == H else sky(H).resize((W, H))
     canvas.paste(band, (0, 0))
     shot = Image.open(raw).convert("RGB")
-    # Fit the phone screen below the band, with an ink frame.
-    avail_h = H - band_h - 70
-    scale = avail_h / shot.height
+    avail_h = H - band_h - 66
+    scale = min(avail_h / shot.height, (W - 120) / shot.width)
     sw, sh = int(shot.width * scale), int(shot.height * scale)
     shot = shot.resize((sw, sh), Image.LANCZOS)
-    x, y = (W - sw) // 2, band_h + 36
-    d = ImageDraw.Draw(canvas)
-    d.rounded_rectangle([x - 12, y - 12, x + sw + 12, y + sh + 12], radius=28, fill=INK)
-    canvas.paste(shot, (x, y))
+    x, y = (W - sw) // 2, band_h + (H - band_h - sh) // 2
+    # An ink frame with rounded corners, the screen inset in it.
+    frame = Image.new("L", (sw + 24, sh + 24))
+    ImageDraw.Draw(frame).rounded_rectangle([0, 0, sw + 23, sh + 23], radius=30, fill=255)
+    canvas.paste(Image.new("RGB", frame.size, INK), (x - 12, y - 12), frame)
+    mask = Image.new("L", (sw, sh))
+    ImageDraw.Draw(mask).rounded_rectangle([0, 0, sw - 1, sh - 1], radius=20, fill=255)
+    canvas.paste(shot, (x, y), mask)
     return canvas
 
 
-def feature(raw_run):
-    """Play's Explore cards show this small, so: the chase full-bleed, the name big.
-    Text stays in the left half and clear of the edges (Play crops and may lay a
-    play button over the middle when a video is set)."""
-    import math
-    W, H = 1024, 500
+def feature_background(raw_run, out):
+    """The chase full-bleed and mirrored to the right, night over the left
+    for the name, and the k'in sun with its wings above it."""
+    W, H = FEATURE
     shot = Image.open(raw_run).convert("RGB")
-    # The run fills the card: the band with the runner and the frozen jaguars,
-    # mirrored so they sit on the right, away from the name.
     band_h = int(shot.width * H / W)
-    top = int(shot.height * 0.43)
+    top = int(shot.height * 0.40)
     img = shot.crop((0, top, shot.width, top + band_h)).transpose(Image.FLIP_LEFT_RIGHT)
     img = img.resize((W, H), Image.LANCZOS)
-    # Night falls over the left, where the name goes.
     shade = Image.new("L", (W, H))
     sd = ImageDraw.Draw(shade)
     for x in range(W):
-        t = max(0.0, min(1.0, (x - 300) / 360))
-        sd.line([(x, 0), (x, H)], fill=int(235 * (1 - t * t * (3 - 2 * t))))
-    night = Image.new("RGB", (W, H), (14, 12, 34))
+        t = max(0.0, min(1.0, (x - 340) / 360))
+        sd.line([(x, 0), (x, H)], fill=int(248 * (1 - t * t * (3 - 2 * t))))
+    night = sky(H).resize((W, H))
     img = Image.composite(night, img, shade)
-    d = ImageDraw.Draw(img)
-    # The k'in sun, then the name.
-    cx, cy, r = 112, 128, 40
-    for k in range(20):
-        a = 2 * math.pi * k / 20
-        d.line([(cx + math.cos(a) * (r + 7), cy + math.sin(a) * (r + 7)),
-                (cx + math.cos(a) * (r + 19), cy + math.sin(a) * (r + 19))], fill=OCHRE, width=5)
-    d.ellipse([cx - r, cy - r, cx + r, cy + r], fill=(239, 227, 200), outline=INK, width=4)
-    for k in range(4):
-        a = math.pi / 4 + k * math.pi / 2
-        px, py = cx + math.cos(a) * r * 0.4, cy + math.sin(a) * r * 0.4
-        d.ellipse([px - 12, py - 12, px + 12, py + 12], fill=OCHRE, outline=INK, width=3)
-    d.ellipse([cx - 7, cy - 7, cx + 7, cy + 7], fill=(255, 227, 160), outline=INK, width=2)
-    title = fitted(DELA, "Sunstone", 104, 470)
-    d.text((66, 200), "Sunstone", font=title, fill=CINNABAR)
-    d.text((60, 194), "Sunstone", font=title, fill=(250, 240, 220))
-    sub = fitted(NUNITO, "MAYA TEMPLE RUNNER", 44, 460, 900)
-    d.text((64, 330), "MAYA TEMPLE RUNNER", font=sub, fill=OCHRE)
-    rule(d, 64, 300, 400, 6)
-    tag = fitted(NUNITO, "Outrun the jaguars till dawn", 30, 440, 800)
-    d.text((64, 418), "Outrun the jaguars till dawn", font=tag, fill=(239, 227, 200))
-    return img
+    glyph = draw_glyph(220, 52, wings=True)
+    img.paste(glyph, (180 - 110, 98 - 110), glyph)
+    img.save(out)
 
 
 def main():
-    raw_dir = sys.argv[1] if len(sys.argv) > 1 else os.path.join(OUT, "raw")
-    for kind in SIZES:
-        src = os.path.join(raw_dir, kind)
-        if not os.path.isdir(src):
-            continue
-        for i, (name, caption, line) in enumerate(SHOTS, 1):
-            img = screenshot(os.path.join(src, name), caption, line, kind)
-            for folder in DESTS[kind]:
-                dst = os.path.join(OUT, "screenshots", folder)
-                os.makedirs(dst, exist_ok=True)
-                img.save(os.path.join(dst, "%02d.png" % i))
-    feature(os.path.join(raw_dir, "phone", "03_flare.png")).save(os.path.join(OUT, "feature-graphic.png"))
-    print("store art written to", os.path.abspath(OUT))
+    data = json.loads((STORE / "captions.json").read_text(encoding="utf-8"))
+    order = data["_order"]
+    locales = sys.argv[1:] or [k for k in data if not k.startswith("_")]
+    strings = {}
+    import csv
+    with open(ROOT / "i18n" / "strings.csv", encoding="utf-8") as f:
+        rows = list(csv.reader(f))
+    header = rows[0]
+    sub_row = next(r for r in rows if r[0] == "MAYA TEMPLE RUNNER")
+    for i, code in enumerate(header[1:], 1):
+        strings[code] = sub_row[i]
+    for locale in locales:
+        entry = data[locale]
+        raw = STORE / "raw" / locale
+        lang = locale.split("-")[0]
+        subtitle = strings.get(lang, "MAYA TEMPLE RUNNER") if lang != "en" else "MAYA TEMPLE RUNNER"
+        out = STORE / "screenshots" / locale
+        with tempfile.TemporaryDirectory() as tmp:
+            bg = Path(tmp) / "feature_bg.png"
+            feature_background(raw_file(raw / "phone", "03_flare"), bg)
+            bands, feature = render_text(locale, entry, subtitle, bg)
+        for kind in SIZES:
+            (out / kind).mkdir(parents=True, exist_ok=True)
+            for i, name in enumerate(order):
+                img = screenshot(raw_file(raw / kind, name), bands[kind][i], kind)
+                img.save(out / kind / ("%02d.jpg" % (i + 1)), quality=92, optimize=True)
+        feature.save(out / "feature.png")
+        print("wrote", out.relative_to(ROOT))
 
 
 if __name__ == "__main__":
