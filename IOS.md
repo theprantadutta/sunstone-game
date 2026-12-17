@@ -25,10 +25,10 @@ Connect, Firebase, AdMob). Commit messages carry no co-author or AI lines.
 
 ## 2.0.0 (December 2026): the redesign, to finish on the Mac
 
-Android is at **2.0.0 (code 12)**, merged to master on 2026-12-17 (the
+Android is at **2.0.0 (code 13)**, merged to master on 2026-12-17 (the
 `polish/causeway-signals` redesign). The iOS preset is already bumped to
 **2.0.0 (build 13)** (`[preset.2.options]` `application/short_version`
-and `application/version`), so no bump is needed. Remaining steps:
+and `application/version`), so no bump is needed. Android and iOS share build 13 on purpose: keep their build numbers the same from now on. Remaining steps:
 
 1. **Build and check on a real iPhone.** Export the iOS preset and run it.
    Check the new icon (including the dark and tinted variants), the

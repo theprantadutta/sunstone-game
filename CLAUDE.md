@@ -423,7 +423,7 @@ shelf is hidden on iOS (`GameUI.market_tabs`). iOS store art: `store/appstore/`.
 
 ## Release
 
-- **2.0.0 (Android code 12, iOS build 13)**, merged to master on 2026-12-17 and
+- **2.0.0 (build 13 on both Android and iOS)**, merged to master on 2026-12-17 and
   not yet pushed or released: the redesign (new runner, road, sky, HUD, icon
   and splash; jaguar attack, haze and stumble changes listed under Rules of
   the run). The new Play icon is uploaded. The screenshots and feature graphics
