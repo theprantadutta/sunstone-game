@@ -16,69 +16,12 @@ the run. The UI is the **Codex**
 (Maya codex pages, glyph-block buttons). Store title **Sunstone: Maya Temple Runner**
 (was "Sunstone: Dusk Run" until Nov 2026; launcher label "Sunstone"), package `com.pranta.sunstone`. Visual identity:
 **`DESIGN.md`** — read it before touching UI or 3D art. Roadmap: **`PLAN.md`**.
-The December 2026 graphics [handoff](docs/dusk-run/README.md) includes Android
-captures, frame timings and regression checks for `polish/dusk-run`.
 The hold-to-blaze version (1.0.x, ruleset 1) is in git history before the
 `lanes` branch.
 
 This repo is `sunstone-game`; its backend is the sibling repo `../sunstone-api`
 (`G:\Personal\MyProjects\Sunstone\`). The game is a clean break from any
 earlier project: no names, ids or assets carry over.
-
-## Causeway and visibility handoff
-
-The current branch is `polish/causeway-signals`. See the [comparison and test notes](docs/causeway-signals/README.md).
-The previous controls and art are safe on `polish/runner-controls` at `59632cc`.
-Keep `build/stride.apk` for Android rollback. The new local QA target is `build/causeway-signals.apk`.
-
-- In `game.gd`, a jaguar reserves a lane before the 0.68 s crouch and 0.40 s leap.
-  Keep the marker aligned to the reserved position after camera updates.
-  A second jaguar waits while the first warns. Late spawns cannot skip the crouch.
-  The motion test covers paired attacks, lights and lane changes at three rates.
-- Keep `_is_lit` independent of the soft twilight in `codex.gd`.
-  `world.gd` bakes beveled paving, lane inlays and paired wayposts in chunk meshes.
-  `models.gd` draws up chevrons on low walls and down chevrons on slide beams.
-  The masked stones still require changing lanes. Camera and swipe tuning are unchanged.
-- The quieter palette spans `ui_kit.gd`, the sky, the halo, flare wash and surface materials.
-  Winter uses pearl paving in `themes.gd`. Snow and embers fade near the camera
-  and use alpha blending to prevent white spots. Check both charge levels, the home plaza
-  and angled roads before increasing brightness.
-
-## Earlier runner controls and Android verification
-
-The previous branch is `polish/runner-controls`, based on `polish/character-studio`
-at `3e0dd0d`. The [controls handoff](docs/runner-controls/README.md) includes
-a gameplay clip, Android screenshots, installed package hashes and timing logs.
-Keep the previous branch for rollback. The controls QA APK is `build/stride.apk`.
-
-- Gestures, buffered jumps, side clips and beam clearance live in `scripts/game.gd`.
-  Record the tutorial beam before clearing its hint on a midair down swipe.
-  Jump and slide poses in `runner_model.gd` blend from the current stride.
-  The lane cue in `game_ui.gd` ignores pointer events. The flare cooldown
-  ring is part of the SunMeter in `ui_kit.gd`.
-- Keep `dev/check_motion.gd` green. It covers reversals and slide clearance
-  at four update rates, touch ownership, canceled inputs and the dash landing.
-- The A24 and Tab A9 ran the same build and returned to normal title screens.
-  The A24 still dipped to 44–49 fps around 450–473 m in the staged route.
-  Compare a continuous run through that section before changing render quality.
-  The debug tour resets the world between Houses.
-
-## Character studio handoff
-
-The earlier art branch is `polish/character-studio`. The playable revision is
-`6d22d78`. With a clean tree, switch to `polish/quetzal` at `f30fa94` to see
-the previous design. Keep that branch intact. The [comparison image](docs/character-studio/character-comparison.png)
-and [gallery](docs/character-studio/index.html) show the same poses from both versions.
-
-- Read the [character notes](docs/character-studio/README.md) and
-  [Quetzal notes](docs/quetzal/README.md) before changing the art. Keep
-  expression uniforms per runner in `runner_model.gd` and cache geometry
-  independently. The eyes and mouth use `runner_face.gdshader`. Keep the
-  `token` in the torso cache key when editing gear in `runner_gear.gd`.
-- Run `godot --headless --script dev/check_motion.gd` for the 28 costume
-  combinations, expression isolation, creature states and movement tests.
-  Check camera-facing views and the rear silhouette in gameplay.
-- Android verification for the subsequent controls build is recorded above.
 
 ## Layout
 
@@ -93,7 +36,7 @@ scripts/
                         looks), speeds, widths, dawn — pure functions of distance
   world.gd              the winding causeway in 12 m chunks: road cells, walls,
                         pits, dangers, drops, braziers, gates, scenery per House;
-                        baked on a worker thread, one mesh + one drop MultiMesh
+                        baked on a worker thread, split meshes + a drop MultiMesh
   codex.gd              the look: the three shared materials (world, glow, ink
                         outline) and the light uniforms (stone, braziers, dawn)
   mesher.gd             batches low-poly primitives into one mesh: lit, glow and
@@ -121,7 +64,8 @@ scripts/
   firebase.gd           Firebase Analytics + Crashlytics through the plugin (release only)
   sfx.gd                audio + vibration
 tools/make_audio.py     synthesizes every sound + the night music (pure Python)
-tools/make_icon.py      app icon, adaptive layers, boot splash
+tools/make_icon.py      launcher and store icons, adaptive layers
+tools/make_splash.py    boot images and Android system splash
 tools/make_paper.py     the tileable codex bark-paper texture (UI)
 ```
 
@@ -137,31 +81,54 @@ tools/make_paper.py     the tileable codex bark-paper texture (UI)
   Jaguars → Bats; later nights draw three from Gloom, Knives, Cold, Jaguars,
   Bats, Fire (seeded). Everything is a function of distance and seed, so the
   daily dusk is identical for everyone and the score stays in metres.
-- **The thumb.** A swipe (≥ 4.5% of the short screen side, one per touch) is a
-  move: left/right = lane (−1, 0, 1; `LANE_W` 2.5 m, eased), up = jump (1.2 m,
-  0.6 s), down = slide (0.65 s; in the air it dives and slides on landing). A
-  touch < 0.3 s that didn't swipe = **flare**: 2.2 s, light circle grows to
-  11 m centred 8 m ahead; costs 0.15 light, 0.45 s cooldown, fizzles below the
-  cost (the sun meter marks it). Keys: arrows/WASD + space.
+- **Scoring.** Keep `RULESET = 2`. The leaderboard accepts runs from before
+  and after these control, collision and visibility adjustments together.
+- **Touch.** One finger owns a gesture. One swipe commits one move. Use the
+  dominant axis and 3%, 4.5% or 7% of the short side for Light, Normal or Firm.
+  On release within 105 ms, a flick with dominant displacement at least 1.4×
+  the other axis needs only 74% of that threshold. During a drag, defer a
+  diagonal below 1.18× dominance until it reaches 1.5× the normal distance.
+  A tap must finish under 0.30 s without a swipe, cancellation or drift beyond
+  2.1% of the short side. Arrows/WASD and space are the keyboard equivalents.
+- **Movement.** Lane centres are 2.5 m apart. The critically damped spring
+  (`LANE_RATE = 35`) covers about 86% in 100 ms. Jump velocity is 8 m/s,
+  gravity 26 m/s². Queue the next jump in the last 115 ms before landing
+  (`JUMP_BUFFER`). Down slides for 0.65 s. In the air it sets vertical speed
+  to at most `DIVE_V = -10.5` m/s and queues a slide on landing.
+- **Flare.** Spend 0.15 light for 2.2 s with a 0.45 s cooldown. The light
+  reaches an 11 m radius centred 8 m ahead. The sun meter marks the cost.
+- **Camera.** A 1.1 s shoulder sweep leads to a width-preserving 52° camera
+  4.85 m up and 6.1 m back, looking 8 m ahead. Follow 58% of lateral travel,
+  anticipate 65% of the bend and lift by max(0.19 × height, height − 1.35 m).
+  Smooth all three at rate 5/s. The lateral gap softens above 1.45 m and
+  approaches 2.05 m during a double swipe.
 - **Speed** 10 → 20 m/s (`Nights.speed`). Rows of road come about a second
   apart at the speed you'll have there (`world.gd _deal_until/_row`): stela or
   blades (1–2 lanes), low wall (jump), lintel (whole road, slide), pits over
   1–3 lanes (jump), sun-drop lines/arcs, jaguars, braziers. Every row leaves a
   way through. Each House weighs them by its `mix`.
-- **Hits**: meeting a danger's front face in its lane = death; clipping it
-  from the side mid-lane-change = **stumble** (thrown back, −0.12 light, pack
-  at your heels); a second stumble within 6 s = caught.
+- **Hits.** A head-on collision ends the run. A side clip resets the combo,
+  costs 0.12 light and brings the pack close. Only a runner heading into the
+  blocked lane bounces back to the previous lane. A runner already moving
+  away continues the dodge. A second stumble within 6 s ends the run.
 - **Light** drains 0.02/s (× House drain × Ember heart); a sun-drop +0.014
   (× Sun-drinker), a whole line +3 drops and 3× that light; close calls +0.01;
-  dawn +0.35. **Sight** = light radius + (8 + 14 × light) m before House scaling.
-  The shader uses that value to shift the gradual horizon haze.
+  dawn +0.35. **Sight** adds (8 + 14 × charge) × House ember / 2.05
+  metres to the light radius. The shader clamps this depth to 8–30 m.
 - **The pack** (`_step_pack`): three stone jaguars behind, out of view while the
   light is high, closer as it dims, at the heels after a stumble; a flare turns
   them to stone and they fall back; at zero light they catch you. They run the
   same road (round stelae, over walls/pits, under lintels: `World.occupant`).
-- **Jaguars ahead** mark a landing with a paw, crouch, then jump into that lane.
-  A flare can interrupt the crouch. Once airborne they land even in light, then
-  freeze in place if lit. The Patience charm prolongs the freeze.
+- **Jaguars ahead.** In darkness, reserve a clear crossing into the runner's
+  current lane before a 0.68 s crouch. A roar (2.5 s cooldown), paw and
+  filling ring announce the landing. A dodge never moves the target.
+  Allow only one warning or leap at a time. Keep a partner within 5 m
+  of that launch on the curb while the first cat is on the road.
+  Skip attacks without enough approach time. Light or a dash interrupts
+  the crouch. The 0.40 s leap always lands and has no midair hits.
+  On the road a cat advances in darkness and freezes in light. Frozen cats
+  remain obstacles. Patience prolongs the freeze. Project hazard markers
+  after the camera update. The overlay ignores input.
 - **Bats** come when you flare a lot (attraction while blazing, House "bat"),
   dive at head height for 3.5 s and steal 0.2 light; a slide ducks them.
 - **Close calls**: a danger passed within 0.45 s of the move that dodged it
@@ -224,12 +191,23 @@ tools/make_paper.py     the tileable codex bark-paper texture (UI)
   the title.
 - **Second wind**: once per run — rise past what ended it, nearby jaguars gone,
   light ≥ 0.6, 1.5 s shield.
-- **The look** (`codex.gd`): no real lights or shadows. Flat three-band shading
-  from a fixed sun; painted colour only inside light circles (stone, up to 8
-  braziers, dawn flood), bare night paper elsewhere; ink outline (inverted hull)
-  black in light, pale in the dark; distance fades to the background colour.
-  Glow geometry (flames, eyes, drops, lava) always shows. Paper grain is a
-  multiplied texture over the 3D view (under the UI).
+## The look
+
+- `codex.gd` uses a fixed sun with continuous shading, warm rim light on
+  characters, walnut-to-plum inverted hull outlines and a contact shadow.
+  The world keeps its pigment in warm twilight. A screen-fixed grain
+  covers the scenery. Glowing objects and ink also fade into the distance.
+- The stone and up to eight braziers soften the haze locally. For clamped
+  sight depth d the haze eases in from 5 + 0.36d to 25 + 0.66d metres.
+  Its maximum weight is 0.86 in unlit areas. A separate distance fade
+  covers the far horizon. Keep gameplay light tests in `_is_lit` independent.
+- Beveled paving, lane inlays and paired wayposts share chunk meshes.
+  Jump the up chevrons, duck the down chevrons and dodge guardian masks.
+  Winter uses pearl paving. Camera-facing particles fade on approach.
+- Cache runner geometry separately from each runner's facial expressions.
+  Include the gear token in the torso cache key. `dev/check_motion.gd`
+  covers outfits, gesture ownership, lane changes, jumps, slide clearance,
+  jaguar warnings, lighting and camera framing.
 
 ## Languages (since Nov 2026)
 
@@ -302,13 +280,13 @@ adb -s R83X309RLNR shell monkey -p com.pranta.sunstone -c android.intent.categor
 - **Autopilot** (the game plays itself, for screenshots): `adb shell run-as
   com.pranta.sunstone touch files/autopilot`; remove the file to turn it off.
 - **`files/dev_start`** (metres) starts every run that far along — to look at a
-  given House (night 1 Houses begin at 0 / 138 / 276 m; night 2 at ~450).
+  given House (derive House boundaries from `Nights.house_starts(n)`).
   `files/dev_noflare` stops the autopilot blazing for jaguars.
 - The Godot console wrapper can hang after an export finishes: wait for the APK
   timestamp to change, then stop the wrapper. Gradle sometimes takes ~10 min.
 - **Renderer:** Android uses the Compatibility renderer (`rendering_method.mobile`).
   On the Tab A9 (Mali-G57) the Mobile renderer's fixed post-process cost alone
-  is ~9 ms; Compatibility holds a locked 60. Verify pacing with
+  is ~9 ms; Compatibility targets 60 fps. Verify pacing with
   `dumpsys SurfaceFlinger --latency '<SurfaceView layer>'` — every interval
   should be one vsync.
 - **Dev switches:** `files/dev_light` (e.g. `0.3`) sets the starting light;
@@ -320,7 +298,8 @@ adb -s R83X309RLNR shell monkey -p com.pranta.sunstone -c android.intent.categor
   draw calls every 2 s. Flag files in `files/` toggle features without a rebuild:
   `perf_nomsaa`, `perf_noui`, `perf_noworld`, `perf_nograin`, `perf_novsync`,
   `perf_scale` (contents = 3D scale). Budget on the Tab A9: a locked 60 at
-  ~250–320 draws and ~90k primitives.
+  at most 300 draws and 90k primitives. Measure continuous runs through
+  400–500 m separately from scripted House resets.
 - Chunk geometry is baked on a WorkerThreadPool task (`World._bake`) and
   attached on the main thread (`_attach`) — keep `_bake` free of scene-tree and
   shared-RNG access, or turns will hitch again.
