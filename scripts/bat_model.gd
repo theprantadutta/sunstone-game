@@ -72,6 +72,7 @@ func _part(parent: Node3D, build: Callable) -> void:
 	if not _meshes.has(key):
 		var m := Mesher.new()
 		m.soft = true
+		m.compact = true
 		build.call(m)
 		_meshes[key] = m.commit()
 	var mi := MeshInstance3D.new()

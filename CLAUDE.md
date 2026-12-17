@@ -204,6 +204,12 @@ tools/make_paper.py     the tileable codex bark-paper texture (UI)
 - Beveled paving, lane inlays and paired wayposts share chunk meshes.
   Jump the up chevrons, duck the down chevrons and dodge guardian masks.
   Winter uses pearl paving. Camera-facing particles fade on approach.
+- The gradient and ridges use an Environment sky. Mid and far scenery use
+  the same lighting without a second ink pass. Paired wayposts appear on
+  eligible alternate chunks. A viewport draws the HUD glyph sheet once.
+- The title and shop use full-detail runners. Switch to the chase meshes
+  72% through the opening sweep. A waiting jaguar beyond 18 m uses a
+  shared rigid mesh until it comes closer or begins a warning.
 - Cache runner geometry separately from each runner's facial expressions.
   Include the gear token in the torso cache key. `dev/check_motion.gd`
   covers outfits, gesture ownership, lane changes, jumps, slide clearance,
@@ -294,8 +300,10 @@ adb -s R83X309RLNR shell monkey -p com.pranta.sunstone -c android.intent.categor
   at his heels. `files/dev_video` plays the promo-video sequence by itself
   (see `store/video/tools/README.md`). Debug builds log `[coach]` lessons and deaths (for scripted
   first-run checks).
-- **Perf switches** (dev): with autopilot on, logcat prints fps / frame-time /
-  draw calls every 2 s. Flag files in `files/` toggle features without a rebuild:
+- **Perf switches** (dev). While autopilot runs, logcat prints fps and the
+  maximum frame delta, draw calls and primitives for each two-second window.
+  Read `peak_draws` and `peak_prims` for budgets. The `draws` and `prims`
+  fields sample a single frame. Flag files in `files/` toggle features without a rebuild.
   `perf_nomsaa`, `perf_noui`, `perf_noworld`, `perf_nograin`, `perf_novsync`,
   `perf_scale` (contents = 3D scale). Budget on the Tab A9: a locked 60 at
   at most 300 draws and 90k primitives. Measure continuous runs through

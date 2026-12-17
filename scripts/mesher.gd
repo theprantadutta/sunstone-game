@@ -23,6 +23,11 @@ var _flat_tris := 0
 ## Soft toon shading for characters: gentler bands than the scenery's (the
 ## codex shader reads it from the vertex colour's alpha).
 var soft := false
+## Smaller smooth surfaces for the chase camera. Local to the builder so
+## shop previews and background chunk workers cannot change each other's LOD.
+var compact := false
+## Distant scenery uses the same lighting without a second ink hull.
+var skip_ink := false
 
 func _init() -> void:
 	_lit.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -197,6 +202,10 @@ func smooth_grid(rows: Array, color: Color, center: Vector3, closed := true, out
 
 ## A smooth ellipsoid of half-sizes [radii] at [xf].
 func ellipsoid(xf: Transform3D, radii: Vector3, color: Color, rings := 8, segs := 12, outline := true, glow := false) -> void:
+	if compact:
+		var large := radii[radii.max_axis_index()] >= 0.15
+		rings = maxi(3, roundi(rings * (0.67 if large else 0.56)))
+		segs = maxi(6, roundi(segs * (0.7 if large else 0.55)))
 	var rows := []
 	for i in rings + 1:
 		var th := PI * i / rings
@@ -210,12 +219,15 @@ func ellipsoid(xf: Transform3D, radii: Vector3, color: Color, rings := 8, segs :
 ## A smooth capsule along +Y from 0 to [h]: radius [r0] at the bottom, [r1]
 ## at the top, rounded ends. Limbs, fingers, hat crowns.
 func capsule(xf: Transform3D, r0: float, r1: float, h: float, color: Color, segs := 10, outline := true) -> void:
+	if compact:
+		segs = maxi(7, roundi(segs * 0.7))
+	var steps := 2 if compact else 3
 	var prof := []
-	for k in 4:
-		var a := -PI / 2.0 + PI / 2.0 * k / 3.0
+	for k in steps + 1:
+		var a := -PI / 2.0 + PI / 2.0 * k / steps
 		prof.append(Vector2(r0 * cos(a), r0 + r0 * sin(a)))
-	for k in 4:
-		var a := PI / 2.0 * k / 3.0
+	for k in steps + 1:
+		var a := PI / 2.0 * k / steps
 		prof.append(Vector2(r1 * cos(a), h - r1 + r1 * sin(a)))
 	var rows := []
 	for pr in prof:
@@ -296,7 +308,7 @@ func _tri(a: Vector3, b: Vector3, c: Vector3, da: Vector3, db: Vector3, dc: Vect
 	if glow:
 		st = _glow
 		_glow_tris += 1
-	elif da == Vector3.ZERO and db == Vector3.ZERO and dc == Vector3.ZERO:
+	elif skip_ink or (da == Vector3.ZERO and db == Vector3.ZERO and dc == Vector3.ZERO):
 		st = _flat
 		_flat_tris += 1
 	else:
@@ -325,7 +337,7 @@ func _tri_n(a: Vector3, b: Vector3, c: Vector3, da: Vector3, db: Vector3, dc: Ve
 	if glow:
 		st = _glow
 		_glow_tris += 1
-	elif da == Vector3.ZERO and db == Vector3.ZERO and dc == Vector3.ZERO:
+	elif skip_ink or (da == Vector3.ZERO and db == Vector3.ZERO and dc == Vector3.ZERO):
 		st = _flat
 		_flat_tris += 1
 	else:

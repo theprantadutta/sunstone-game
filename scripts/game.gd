@@ -212,6 +212,8 @@ var _prev_events: PackedStringArray = []
 var _attached_seen := 0
 var _fps_t := 0.0
 var _prof_n := 0
+var _prof_draws := 0
+var _prof_prims := 0
 var _prof_max_dt := 0.0
 var _prof_jit := 0.0 ## biggest frame-to-frame twist of his body (rad)
 var _prof_last_rot := Vector3.ZERO
@@ -253,6 +255,17 @@ func _ready() -> void:
 	_make_halo()
 	_make_motes()
 	_spawn_runner()
+	# Populate the shared meshes while the splash is still up. A first
+	# encounter should never compile the whole animal on a gameplay frame.
+	var sentinel := JaguarModel.new()
+	sentinel.scale = Vector3.ONE * 1.15
+	add_child(sentinel)
+	sentinel.set_distant(true)
+	sentinel.frozen = true
+	_drop_jaguar(sentinel)
+	var bat := BatModel.new()
+	add_child(bat)
+	bat.queue_free()
 	camera = Camera3D.new()
 	camera.keep_aspect = Camera3D.KEEP_WIDTH
 	camera.fov = 52.0
@@ -441,6 +454,7 @@ func _go_title() -> void:
 	daily_key = ""
 	_reset_run()
 	state = State.TITLE
+	runner.use_chase(false)
 	_title_t = 0.0
 	_set_motes("jungle")
 	runner.pose = RunnerModel.Pose.IDLE
@@ -514,6 +528,7 @@ func _restart() -> void:
 	state = State.TITLE # _start_run needs TITLE
 	_start_run()
 	_intro_t = 1.0 # straight into the chase camera
+	runner.use_chase(true)
 	_update_camera(-1.0)
 
 func _pause() -> void:
@@ -727,6 +742,7 @@ func _spawn_runner() -> void:
 		runner.queue_free()
 	var hue := Market.find(Market.HUES, save.hue)
 	runner = Shop.dress(save.character, save.garb, save.hat, save.hue) if not _shots else Shop.dress("explorer", "explorer", "own", "sun")
+	runner.prepare_chase = true
 	runner.pose = old_pose
 	runner.scale = Vector3.ONE * 1.2
 	add_child(runner)
@@ -748,7 +764,7 @@ func _process(delta: float) -> void:
 	if _tour and world.attached != _attached_seen:
 		_events.append("chunk")
 		_attached_seen = world.attached
-	elif _autopilot:
+	elif _autopilot and state == State.RUNNING:
 		_profile(delta)
 	match state:
 		State.TITLE:
@@ -792,6 +808,9 @@ func _step_lane(delta: float) -> void:
 
 func _step_run(delta: float) -> void:
 	_run_time += delta
+	# Keep the portrait through the front half of the opening orbit.
+	if _intro_t < 0.72 and _intro_t + delta / 1.1 >= 0.72:
+		runner.use_chase(true)
 	_intro_t = minf(_intro_t + delta / 1.1, 1.0)
 	var at := Nights.locate(maxf(s, 0.0))
 	speed = Nights.speed(at.n, at.t)
@@ -1220,6 +1239,8 @@ func _add_jaguar(pos: Vector3) -> void:
 		node = JaguarModel.new()
 		node.scale = Vector3.ONE * 1.15
 		add_child(node)
+	node.visible = -pos.z - s < 54.0
+	node.set_distant(-pos.z - s > 18.0)
 	node.position = pos
 	node.rotation.y = PI + signf(world.u_of(pos.x, pos.z)) * -0.34
 	node.crouch(0.0)
@@ -1245,6 +1266,7 @@ func _warn_jaguar(j: Dictionary, p: Vector3) -> void:
 			break
 		if not world.clear(land, over, 1.4):
 			continue
+		j.node.set_distant(false)
 		j.state = "crouch"
 		j.t = 0.0
 		j.lane = _lane
@@ -1297,6 +1319,10 @@ func _step_jaguars(delta: float, _h: Dictionary, _at: Dictionary) -> void:
 			_drop_jaguar(j.node)
 			_jags.erase(j)
 			continue
+		# The fog ends 58 m from the camera. Wake the model just before
+		# that limit, independently of the gameplay update distance.
+		j.node.visible = ahead < 54.0
+		j.node.set_distant(ahead > 18.0 and j.state == "wait")
 		if ahead > 40.0:
 			continue
 		var lit := _is_lit(p)
@@ -1575,7 +1601,6 @@ func _push_codex() -> void:
 	var day := clampf(amb / AMB_FULL, 0.0, 1.0)
 	var at := Nights.locate(maxf(s, 0.0))
 	var bg := NIGHT_BG.lerp(DAWN_BG if at.dawn else DUSK_BG, day)
-	_sky.position = camera.position
 	_sky_material.set_shader_parameter("horizon", bg)
 	_sky_material.set_shader_parameter("day", day)
 	_env.background_color = bg
@@ -2058,24 +2083,18 @@ func _make_environment() -> void:
 	Codex.set_grain(_grain_texture(), 0.0 if FileAccess.file_exists("user://perf_nograin") else 0.25, 256.0 * maxf(ui_scale, 1.0) * float(DisplayServer.screen_get_size().x) / get_viewport().get_visible_rect().size.x)
 	_build_sky()
 
-## A single far shell, kept centred on the camera. The base of the gradient
-## matches the fog colour used to hide scenery and the far end of the road.
-var _sky: MeshInstance3D
+## Draw the sky in the environment background pass. It does not need a
+## camera-centred mesh or a per-frame transform.
 var _sky_material: ShaderMaterial
 func _build_sky() -> void:
-	if not _sky:
-		_sky = MeshInstance3D.new()
-		var dome := SphereMesh.new()
-		dome.radius = 112.0
-		dome.height = 224.0
-		dome.flip_faces = true
-		_sky.mesh = dome
-		_sky.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if not _sky_material:
 		_sky_material = ShaderMaterial.new()
 		_sky_material.shader = preload("res://scripts/sky.gdshader")
 		_sky_material.set_shader_parameter("ridges", _ridgeline())
-		_sky.material_override = _sky_material
-		add_child(_sky)
+		_env.sky = Sky.new()
+		_env.sky.radiance_size = Sky.RADIANCE_SIZE_32
+		_env.sky.sky_material = _sky_material
+		_env.background_mode = Environment.BG_SKY
 		var sky := Mesher.new()
 		Models.sky(sky, Models.at(Vector3(0, 0, 81)))
 		var sun := sky.to_instance()
@@ -2416,6 +2435,7 @@ func _shot_run(start: float, blaze: float, light_v: float) -> void:
 	_force_blaze = blaze
 	_start_run()
 	_intro_t = 1.0
+	runner.use_chase(true)
 	light = light_v
 
 ## Waits (up to [timeout] seconds) until [cond] holds.
@@ -2498,6 +2518,8 @@ func _run_shots() -> void:
 func _profile(delta: float) -> void:
 	_fps_t += delta
 	_prof_n += 1
+	_prof_draws = maxi(_prof_draws, int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)))
+	_prof_prims = maxi(_prof_prims, int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)))
 	_prof_max_dt = maxf(_prof_max_dt, delta)
 	if state == State.RUNNING:
 		var rot := runner.rotation
@@ -2506,14 +2528,16 @@ func _profile(delta: float) -> void:
 	if _fps_t > 2.0:
 		var vp := get_viewport().get_viewport_rid()
 		RenderingServer.viewport_set_measure_render_time(vp, true)
-		print("[sunstone] fps %d cpu %.1fms gpu %.1fms proc %.1fms maxdt %.1fms draws %d prims %dk s %.0f jit %.3f" % [
+		print("[sunstone] fps %d cpu %.1fms gpu %.1fms proc %.1fms maxdt %.1fms draws %d prims %dk s %.0f jit %.3f peak_draws %d peak_prims %d" % [
 			Engine.get_frames_per_second(),
 			RenderingServer.viewport_get_measured_render_time_cpu(vp) + RenderingServer.get_frame_setup_time_cpu(),
 			RenderingServer.viewport_get_measured_render_time_gpu(vp),
 			Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0,
 			_prof_max_dt * 1000.0,
 			Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),
-			Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME) / 1000.0, s, _prof_jit])
+			Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME) / 1000.0, s, _prof_jit, _prof_draws, _prof_prims])
+		_prof_draws = 0
+		_prof_prims = 0
 		_prof_jit = 0.0
 		_fps_t = 0.0
 		_prof_n = 0

@@ -103,6 +103,7 @@ class MayaNumber:
 ## The way to dawn. Gold marks the distance run and each dot starts a House.
 class DawnTrack:
 	extends Control
+	var sheet: Texture2D
 	var t := 0.0
 	var dawn := false
 	var _word: Label
@@ -137,11 +138,12 @@ class DawnTrack:
 			var hx := lerpf(x0, x1, f)
 			draw_circle(Vector2(hx, y), 9.0, UiKit.PLUM, true, -1, true)
 			draw_circle(Vector2(hx, y), 5.5, UiKit.GOLD if t >= f else UiKit.IVORY, true, -1, true)
-		UiKit.draw_kin(self, Vector2(xp, y), 16.0, 1.0, 3.0, false)
+		UiKit.HudArt.stamp(self, sheet, UiKit.HudArt.DAWN, Vector2(xp, y))
 
 ## A handful of sparks curve toward the counter. Draw them together, under
 ## the labels, with no hit boxes or per-pickup nodes. Scoring is immediate.
 class DropFlight extends Control:
+	var sheet: Texture2D
 	const DURATION := 0.42
 	const LIMIT := 5
 	var target: Control
@@ -197,13 +199,10 @@ class DropFlight extends Control:
 			for k in range(1, 6):
 				var u := maxf(0.0, t - k * 0.018)
 				var dot_pos := start.bezier_interpolate(bend, Vector2(bend.x, end.y + 85.0), end, u)
-				draw_circle(dot_pos, 7.0 - k, Color(UiKit.GOLD, 0.68 - k * 0.11))
+				UiKit.HudArt.stamp(self, sheet, UiKit.HudArt.DOT, dot_pos,
+						(7.0 - k) / 9.0, Color(UiKit.GOLD, 0.68 - k * 0.11))
 			var glow := 8.0 + 3.0 * sin(t * PI)
-			draw_circle(p, glow * 1.6, Color(Color.ORANGE, 0.22))
-			draw_circle(p, glow, UiKit.GOLD)
-			draw_line(p - Vector2.UP * glow, p + Vector2.UP * glow, UiKit.IVORY, 3.0, true)
-			draw_line(p - Vector2.RIGHT * glow, p + Vector2.RIGHT * glow, UiKit.IVORY, 3.0, true)
-			draw_circle(p, glow * 0.5, UiKit.IVORY)
+			UiKit.HudArt.stamp(self, sheet, UiKit.HudArt.SPARK, p, glow / 10.0)
 
 var _flights: DropFlight
 
@@ -659,6 +658,12 @@ class MoveCue:
 
 # ------------------------------------------------------------------ hud ---
 
+static func _drop_region(sheet: Texture2D) -> AtlasTexture:
+	var icon := AtlasTexture.new()
+	icon.atlas = sheet
+	icon.region = Rect2((UiKit.HudArt.DROP.position + Vector2(2, 2)) * 2, Vector2(68, 68))
+	return icon
+
 func _build_hud() -> void:
 	_hud = _layer()
 	_shade(_hud, false)
@@ -668,7 +673,9 @@ func _build_hud() -> void:
 	_move_cue = MoveCue.new()
 	_hud.add_child(_move_cue)
 	_pin(_move_cue, BOTTOM_CENTER, Rect2(-90, -103, 180, 68))
+	var sheet := UiKit.HudArt.build(self)
 	_flights = DropFlight.new()
+	_flights.sheet = sheet
 	_hud.add_child(_flights)
 	_flights.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_distance = UiKit.label("", UiKit.display_font(), 40, UiKit.IVORY, 6, UiKit.PLUM)
@@ -681,7 +688,10 @@ func _build_hud() -> void:
 	_hud.add_child(_metres)
 	_pin(_metres, TOP_LEFT, Rect2(30, _top + 95, 232, 44))
 
-	var glyph := UiKit.DropGlyph.new(34)
+	var glyph := TextureRect.new()
+	glyph.texture = _drop_region(sheet)
+	glyph.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	glyph.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_hud.add_child(glyph)
 	_flights.target = glyph
 	_pin(glyph, TOP_RIGHT, Rect2(-238, _top + 24, 34, 34))
@@ -696,15 +706,18 @@ func _build_hud() -> void:
 	_pin(_day_tag, TOP_LEFT, Rect2(32, _top + 136, 300, 36))
 
 	_meter = UiKit.SunMeter.new()
+	_meter.sheet = sheet
 	_hud.add_child(_meter)
 	_pin(_meter, TOP_CENTER, Rect2(-75, _top - 10, 150, 190))
 
 	var pause := UiKit.GlyphIcon.new(UiKit.GlyphIcon.Icon.PAUSE)
+	pause.pause_sheet = sheet
 	_hud.add_child(pause)
 	_pin(pause, TOP_RIGHT, Rect2(-108, _top, 84, 84))
 	pause.pressed.connect(func(): pause_pressed.emit())
 
 	_dawn = DawnTrack.new()
+	_dawn.sheet = sheet
 	_hud.add_child(_dawn)
 	_pin(_dawn, Rect2(0, 0, 1, 0), Rect2(28, _top + 176, -56, 44))
 

@@ -337,19 +337,27 @@ func _on_face(t: float, phi: float, out := 0.0) -> Transform3D:
 
 ## One shared sculpt for all runners. The central rings are closer together
 ## around the cheeks and nose. Each instance owns its expression uniforms.
-func _build_face() -> void:
-	if not _meshes.has("face"):
+func _face_mesh(compact: bool) -> ArrayMesh:
+	var key := "face_run" if compact else "face"
+	if not _meshes.has(key):
 		var m := Mesher.new()
 		m.soft = true
 		var rows := []
-		for t in [0.0, 0.07, 0.14, 0.21, 0.27, 0.32, 0.36, 0.4, 0.44, 0.48, 0.52, 0.55, 0.57, 0.585, 0.595, 0.607, 0.62, 0.64, 0.67, 0.7, 0.74, 0.78, 0.82, 0.86, 0.91, 0.96, 1.0]:
+		var levels := [0.0, 0.07, 0.14, 0.21, 0.27, 0.32, 0.36, 0.4, 0.44, 0.48, 0.52, 0.55, 0.57, 0.585, 0.595, 0.607, 0.62, 0.64, 0.67, 0.7, 0.74, 0.78, 0.82, 0.86, 0.91, 0.96, 1.0]
+		if compact:
+			levels = [0.0, 0.14, 0.27, 0.36, 0.44, 0.52, 0.57, 0.595, 0.62, 0.67, 0.74, 0.82, 0.91, 1.0]
+		var half := 12 if compact else 22
+		for t in levels:
 			var ring := []
-			for j in range(-22, 22):
-				var u := j / 22.0
+			for j in range(-half, half):
+				var u := float(j) / half
 				ring.append(_head_point(t, PI * u * (0.31 + 0.69 * absf(u))))
 			rows.append(ring)
 		m.smooth_grid(rows, Color.WHITE, HEAD_C)
-		_meshes.face = m.commit()
+		_meshes[key] = m.commit()
+	return _meshes[key]
+
+func _build_face() -> void:
 	var skin: Color = _l("skin")
 	var iris: Color = _l("eyes")
 	var hair: Color = _l("hair_col")
@@ -366,7 +374,9 @@ func _build_face() -> void:
 		_face.set_shader_parameter(key, _l(key))
 	_smile_open = _l("smile")
 	var face := MeshInstance3D.new()
-	face.mesh = _meshes.face
+	face.mesh = _face_mesh(false)
+	if prepare_chase:
+		_register_lod(face, _face_mesh(true))
 	face.material_override = _face
 	face.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_head.add_child(face)
@@ -390,14 +400,16 @@ func _build_hair(m: Mesher, col: Color) -> void:
 		return
 	var rows := []
 	var covered: bool = _l("hat") in ["fedora", "cap", "beanie", "santa"]
-	for k in 11:
+	var bands := 6 if m.compact else 10
+	var around := 18 if m.compact else 26
+	for k in bands + 1:
 		var ring := []
-		for j in 26:
-			var phi := TAU * j / 26.0
+		for j in around:
+			var phi := TAU * j / around
 			var back := (1.0 - cos(phi)) / 2.0
 			var tmax := lerpf(0.27 if covered else 0.3, 0.74 if style != "bob" else 0.8, back * back * (3.0 - 2.0 * back))
-			var t := tmax * k / 10.0
-			var depth := 0.016 * smoothstep(0.15, 0.43, t) if covered else 0.036 - 0.002 * k
+			var t := tmax * k / bands
+			var depth := 0.016 * smoothstep(0.15, 0.43, t) if covered else 0.036 - 0.02 * k / bands
 			ring.append(_head_point(t, phi, depth))
 		rows.append(ring)
 	m.smooth_grid(rows, col, HEAD_C)
@@ -521,14 +533,38 @@ func _joint(parent: Node3D, pos: Vector3) -> Node3D:
 ## uses. Trying on a hat rebuilds only the head; trying it on again is free.
 static var _meshes := {}
 
-func _part(parent: Node3D, key: String, build: Callable, tail := false) -> void:
+## Prepare both meshes before the opening sweep. Only the playable runner
+## needs a second set. Both use the same bones and expression material.
+var prepare_chase := false
+var _instances: Array[MeshInstance3D] = []
+var _portrait: Array[ArrayMesh] = []
+var _chase: Array[ArrayMesh] = []
+
+func _register_lod(instance: MeshInstance3D, compact: ArrayMesh) -> void:
+	_instances.append(instance)
+	_portrait.append(instance.mesh)
+	_chase.append(compact)
+
+func use_chase(enabled: bool) -> void:
+	for i in _instances.size():
+		_instances[i].mesh = _chase[i] if enabled else _portrait[i]
+
+func _part_mesh(key: String, build: Callable, skinned: bool, tail: bool, compact: bool) -> ArrayMesh:
+	if compact:
+		key += "|chase"
 	if not _meshes.has(key):
 		var m := Mesher.new()
 		m.soft = true
+		m.compact = compact
 		build.call(m)
-		_meshes[key] = ClothRig.bind_mesh(m, tail) if parent == _rig else m.commit()
+		_meshes[key] = ClothRig.bind_mesh(m, tail) if skinned else m.commit()
+	return _meshes[key]
+
+func _part(parent: Node3D, key: String, build: Callable, tail := false) -> void:
 	var mi := MeshInstance3D.new()
-	mi.mesh = _meshes[key]
+	mi.mesh = _part_mesh(key, build, parent == _rig, tail, false)
+	if prepare_chase:
+		_register_lod(mi, _part_mesh(key, build, parent == _rig, tail, true))
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	if parent == _rig:
 		mi.skeleton = NodePath("..")

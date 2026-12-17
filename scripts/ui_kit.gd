@@ -493,6 +493,8 @@ class GlyphIcon:
 	var _down := false
 	const DEPTH := 6.0
 
+	var pause_sheet: Texture2D
+
 	func _init(i := Icon.PAUSE) -> void:
 		icon = i
 		custom_minimum_size = Vector2(84, 84)
@@ -503,6 +505,9 @@ class GlyphIcon:
 	func _draw() -> void:
 		var h := size.y - DEPTH
 		var r := Rect2(Vector2(0, DEPTH - 1.0 if _down else 0.0), Vector2(size.x, h))
+		if pause_sheet and not _down:
+			HudArt.stamp(self, pause_sheet, HudArt.PAUSE, size * 0.5)
+			return
 		var tint := UiKit.IVORY
 		match icon:
 			Icon.DAILY, Icon.RANKS: tint = Color("#E1BB76")
@@ -964,11 +969,61 @@ class Wordmark:
 
 # ============================================================ sun meter ===
 
+## Reuse the same vector artwork at twice its logical size. Render it once
+## during launch so score flights and the HUD do not tessellate the glyphs
+## and submit dozens of circles, strokes and polygons every frame.
+class HudArt extends Node2D:
+	const DAWN := Rect2(0, 0, 40, 40)
+	const DOT := Rect2(40, 0, 20, 20)
+	const SPARK := Rect2(60, 0, 40, 40)
+	const METER := Rect2(0, 40, 80, 80)
+	const DIM := Rect2(80, 40, 80, 80)
+	const DROP := Rect2(100, 0, 38, 38)
+	const PAUSE := Rect2(160, 0, 96, 96)
+
+	static func build(parent: Node) -> Texture2D:
+		var sheet := SubViewport.new()
+		sheet.disable_3d = true
+		sheet.transparent_bg = true
+		sheet.size = Vector2i(512, 240)
+		sheet.render_target_update_mode = SubViewport.UPDATE_ONCE
+		sheet.gui_disable_input = true
+		parent.add_child(sheet)
+		var art := HudArt.new()
+		art.scale = Vector2.ONE * 2.0
+		art.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
+		sheet.add_child(art)
+		var pause := GlyphIcon.new(GlyphIcon.Icon.PAUSE)
+		pause.position = PAUSE.position + Vector2(6, 6)
+		art.add_child(pause)
+		var drop := DropGlyph.new(34)
+		drop.position = DROP.position + Vector2(2, 2)
+		art.add_child(drop)
+		return sheet.get_texture()
+
+	static func stamp(ci: CanvasItem, sheet: Texture2D, region: Rect2, center: Vector2, factor := 1.0, tint := Color.WHITE) -> void:
+		var extent := region.size * factor
+		ci.draw_texture_rect_region(sheet, Rect2(center - extent * 0.5, extent),
+				Rect2(region.position * 2.0, region.size * 2.0), tint)
+
+	func _draw() -> void:
+		UiKit.draw_kin(self, DAWN.get_center(), 16.0, 1.0, 3.0, false)
+		UiKit.draw_kin(self, METER.get_center(), 36.0, 1.0, 3.5)
+		UiKit.draw_kin(self, DIM.get_center(), 36.0, 0.15, 3.5)
+		draw_circle(DOT.get_center(), 9, Color.WHITE, true, -1, true)
+		var c := SPARK.get_center()
+		draw_circle(c, 16, Color(Color.ORANGE, 0.22))
+		draw_circle(c, 10, UiKit.GOLD)
+		draw_line(c - Vector2.UP * 10, c + Vector2.UP * 10, UiKit.IVORY, 3.0, true)
+		draw_line(c - Vector2.RIGHT * 10, c + Vector2.RIGHT * 10, UiKit.IVORY, 3.0, true)
+		draw_circle(c, 5, UiKit.IVORY)
+
 ## The HUD's centrepiece: the k'in sun glyph is the Sunstone's charge. Twenty
 ## count marks ring it and go dark as the light drains; at night, with the
 ## light failing, a jaguar's eyes open beneath it as the pack closes in.
 class SunMeter:
 	extends Control
+	var sheet: Texture2D
 	var light := 1.0
 	var night := 0.0
 	var gap := 24.0
@@ -1004,20 +1059,31 @@ class SunMeter:
 		if cooldown > 0.0:
 			draw_arc(c, 62, -PI / 2, TAU * cooldown - PI / 2, 48, UiKit.JADE, 5, true)
 		var lit := ceili(light * 20.0 - 0.001)
+		var on := PackedVector2Array()
+		var off := PackedVector2Array()
 		for k in 20:
 			var ang := TAU * k / 20.0 - PI / 2.0
 			var d := Vector2(cos(ang), sin(ang))
 			if k < lit:
-				draw_line(c + d * (r + 6), c + d * (r + 20), UiKit.GOLD if light >= cost else Color("#FF664A"), 7.0, true)
+				on.append(c + d * (r + 6))
+				on.append(c + d * (r + 20))
 			else:
-				draw_line(c + d * (r + 9), c + d * (r + 18), Color("#615879"), 5.0, true)
+				off.append(c + d * (r + 9))
+				off.append(c + d * (r + 18))
+		if not on.is_empty():
+			draw_multiline(on, UiKit.GOLD if light >= cost else Color("#FF664A"), 7.0, true)
+		if not off.is_empty():
+			draw_multiline(off, Color("#615879"), 5.0, true)
 		if cost > 0.0:
 			# Below this mark a tap only fizzles.
 			var ka := TAU * ceilf(cost * 20.0) / 20.0 - PI / 2.0
 			var kd := Vector2(cos(ka), sin(ka))
 			draw_circle(c + kd * (r + 28), 5.5, UiKit.INK, true, -1.0, true)
 			draw_circle(c + kd * (r + 28), 3.5, UiKit.CINNABAR, true, -1.0, true)
-		UiKit.draw_kin(self, c, r, clampf(light * 1.4, 0.15, 1.0), 3.5)
+		HudArt.stamp(self, sheet, HudArt.METER, c)
+		var dim := clampf((1.0 - light * 1.4) / 0.85, 0.0, 1.0)
+		if dim > 0.0:
+			HudArt.stamp(self, sheet, HudArt.DIM, c, 1.0, Color(Color.WHITE, dim))
 		if light < 0.35:
 			# Failing: a cinnabar ring beats around the glyph.
 			var beat := 0.5 + 0.5 * sin(_t * 9.0)

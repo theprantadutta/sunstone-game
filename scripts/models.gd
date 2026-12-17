@@ -180,8 +180,8 @@ static func palm(m: Mesher, xf: Transform3D, size: float, seed: int) -> void:
 		m.prism(at(prev, b), (0.34 - u * 0.14) * size, (0.29 - u * 0.14) * size,
 				axis.length() + 0.06, 7, Color("#834433") if k % 2 else Color("#995433"), false, Color.TRANSPARENT, false)
 		prev = p
-	for i in 10:
-		var a := TAU * i / 10.0 + seed % 7
+	for i in 8:
+		var a := TAU * i / 8.0 + seed % 7
 		var reach := 3.2 if i % 2 else 2.6
 		var lift := 0.6 if i % 2 else 1.55
 		var dir := xf.basis * Vector3(sin(a), 0, cos(a))
@@ -189,8 +189,8 @@ static func palm(m: Mesher, xf: Transform3D, size: float, seed: int) -> void:
 		var green := Color("#0A8C70") if i % 2 else Color("#66BD43")
 		var last := prev
 		var edge := Vector3.ZERO
-		for j in range(1, 5):
-			var u := j * 0.25
+		for j in range(1, 4):
+			var u := j / 3.0
 			var tip := prev + (dir * (u * reach) + Vector3.UP * (u * lift + 0.8 * sin(u * PI) - u * u * 1.6)) * size
 			var rim := across * (sin(PI * u) * 0.54 * size)
 			for side in [-1, 1]:
@@ -810,10 +810,21 @@ static func coin_mesh() -> ArrayMesh:
 	var m := Mesher.new()
 	var upright := Basis(Vector3.RIGHT, PI / 2.0)
 	m.prism(Transform3D(upright, Vector3(0, 0, -0.06)), 0.32, 0.32, 0.12, 16, Color("#FF9A12"), true)
-	m.prism(Transform3D(upright, Vector3(0, 0, -0.064)), 0.275, 0.275, 0.128, 16, Color("#FFCE32"), true, Color.TRANSPARENT, false)
+	# Both faces are visible as a drop spins. The inset and petals only
+	# need their front surfaces, with no concealed sides or extra backs.
 	for face in [-1.0, 1.0]:
+		var n: Vector3 = Vector3.BACK * face
+		var center := n * 0.064
+		for i in 16:
+			var a := TAU * i / 16.0
+			var b := TAU * (i + 1) / 16.0
+			m.decal(center, center + Vector3(cos(a), sin(a), 0) * 0.275,
+					center + Vector3(cos(b), sin(b), 0) * 0.275, center, Color("#FFCE32"), true, n)
 		for k in 4:
 			var a := PI / 4.0 + k * PI / 2.0
-			var petal := Basis(Vector3.FORWARD, a) * Basis().scaled(Vector3(1.0, 0.55, 1.0))
-			m.box(Transform3D(petal, Vector3(cos(a) * 0.13, sin(a) * 0.13, face * 0.07)), Vector3(0.18, 0.17, 0.03), Color("#FFFADE"), true, false)
+			var u := Vector3(cos(a), sin(a), 0)
+			var v := Vector3(-sin(a), cos(a), 0) * 0.047
+			var p := n * 0.074 + u * 0.13
+			u *= 0.09
+			m.decal(p - u - v, p - u + v, p + u + v, p + u - v, Color("#FFFADE"), true, n)
 	return m.commit()

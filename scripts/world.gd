@@ -653,16 +653,19 @@ func _pit(m: Mesher, s0: float, s1: float, f0: float, f1: float, w0: float, w1: 
 func _decor(sides: Array, c: Chunk, h: Dictionary, r: RandomNumberGenerator) -> void:
 	var set_id: String = h.decor if c.s0 >= 0.0 else "jungle"
 	for side in [-1.0, 1.0]:
+		var bank_mesh: Mesher = sides[0] if side < 0.0 else sides[1]
 		for band in [["near", 0.5, 3.6, 1.0, 1.9, 0.9], ["mid", 3.8, 9.0, 2.4, 3.8, 0.8], ["far", 9.5, 21.0, 3.0, 5.0, 0.75]]:
+			bank_mesh.skip_ink = band[0] != "near"
 			var s := c.s0 + r.randf_range(0.0, band[3])
 			while s < c.s1:
 				if s > 1.0 and r.randf() < band[5]:
 					var kind := _pick(Themes.decor(DECOR, set_id, band[0]), r)
-					_place(sides[0] if side < 0.0 else sides[1], kind, s, side, r.randf_range(band[1], band[2]), r)
+					_place(bank_mesh, kind, s, side, r.randf_range(band[1], band[2]), r)
 				s += r.randf_range(band[3], band[4])
+		bank_mesh.skip_ink = false
 	# Pairs along the curve, batched into the two banks. Keep the curb free
 	# beside gates, ambushes and slide beams. Never draw from the course RNG.
-	if c.index >= 0 and c.gates.is_empty() and c.jaguars.is_empty() and c.braziers.is_empty():
+	if c.index >= 0 and c.index % 2 == 0 and c.gates.is_empty() and c.jaguars.is_empty() and c.braziers.is_empty():
 		var at_s := c.s0 + 6.0
 		var open := true
 		for o in c.obstacles:
@@ -842,7 +845,7 @@ func spin(delta: float, camera_z: float) -> void:
 			continue
 		# Leave room around the 58 m fog boundary for overhanging crowns.
 		# Keep geometry prepared, but skip submissions and coin uploads.
-		var in_view := c.s0 + camera_z <= 68.0
+		var in_view := c.s0 + camera_z <= 64.0
 		if c.node.visible != in_view:
 			c.node.visible = in_view
 		if in_view:
