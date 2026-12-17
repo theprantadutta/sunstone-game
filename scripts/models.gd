@@ -732,27 +732,36 @@ static func start_temple(m: Mesher, xf: Transform3D) -> void:
 		serpent_head(m, sub(xf, Vector3(side * 2.4, 0, -0.2)))
 		brazier(m, sub(xf, Vector3(side * 5.5, 0, -1.0)), int(side * 7))
 
+static func _sky_tint(base: Color, bands: Array, index: int) -> Color:
+	return base if bands.is_empty() else base.lerp(bands[index], 0.75)
+
 ## The k'in sun and cloud scrolls over the temple, facing -Z.
-static func sky(m: Mesher, xf: Transform3D) -> void:
+static func sky(m: Mesher, xf: Transform3D, season: Array) -> void:
+	var rim := _sky_tint(Color("#ECC18A"), season, 0)
+	var disc := _sky_tint(Color("#D9A755"), season, 1)
+	var petal := _sky_tint(Color("#BE7335"), season, 2)
+	var hub := _sky_tint(Color("#B8322A"), season, 4)
+	var low_cloud := _sky_tint(Color("#DFB195"), season, 0)
+	var high_cloud := _sky_tint(Color("#B17E8E"), season, 2)
 	# The sun, half sunk behind the horizon of the world.
 	var sx := -38.0 # beside the temple, as the title camera sees it
 	var sun := sub(xf, Vector3(sx, 12.0, -1.0), Basis(Vector3.RIGHT, PI / 2.0))
-	m.prism(sun, 15.0, 15.0, 0.3, 32, Color("#ECC18A"), false, Color(0, 0, 0, 0), false)
-	m.prism(sub(sun, Vector3(0, 0.31, 0)), 12.5, 12.5, 0.3, 32, Color("#D9A755"), false, Color(0, 0, 0, 0), false)
+	m.prism(sun, 15.0, 15.0, 0.3, 32, rim, false, Color(0, 0, 0, 0), false)
+	m.prism(sub(sun, Vector3(0, 0.31, 0)), 12.5, 12.5, 0.3, 32, disc, false, Color(0, 0, 0, 0), false)
 	for k in 4:
 		var a := PI / 4.0 + k * PI / 2.0
-		m.blob(sub(xf, Vector3(sx + cos(a) * 6.0, 12.0 + sin(a) * 6.0, -1.8), Basis(Vector3.FORWARD, a).scaled(Vector3(1.0, 0.6, 0.15))), 5.0, Color("#BE7335"), 0.0, k, false, false)
-	m.blob(sub(xf, Vector3(sx, 12.0, -2.2), Basis().scaled(Vector3(1.0, 1.0, 0.15))), 2.4, Color("#B8322A"), 0.0, 9, false, false)
+		m.blob(sub(xf, Vector3(sx + cos(a) * 6.0, 12.0 + sin(a) * 6.0, -1.8), Basis(Vector3.FORWARD, a).scaled(Vector3(1.0, 0.6, 0.15))), 5.0, petal, 0.0, k, false, false)
+	m.blob(sub(xf, Vector3(sx, 12.0, -2.2), Basis().scaled(Vector3(1.0, 1.0, 0.15))), 2.4, hub, 0.0, 9, false, false)
 	for k in 16:
 		var a := TAU * k / 16.0
 		var p := Vector3(sx + cos(a) * 19.0, 12.0 + sin(a) * 19.0, -0.8)
-		m.box(sub(xf, p, Basis(Vector3.FORWARD, a)), Vector3(5.5, 1.2, 0.3), Color("#D9A755"), false, false)
+		m.box(sub(xf, p, Basis(Vector3.FORWARD, a)), Vector3(5.5, 1.2, 0.3), disc, false, false)
 	# Cloud scrolls drifting across.
 	var r := _rng(5)
 	for i in 9:
 		var cx := r.randf_range(-110.0, 110.0)
 		var cy := r.randf_range(26.0, 62.0)
-		var col := Color("#DFB195") if cy < 40.0 else Color("#B17E8E")
+		var col := low_cloud if cy < 40.0 else high_cloud
 		for k in 3:
 			m.blob(sub(xf, Vector3(cx + k * 6.0 - 6.0, cy + (2.0 if k == 1 else 0.0), -3.0), Basis().scaled(Vector3(1.6, 0.7, 0.2))), r.randf_range(4.0, 6.0), col, 0.1, i * 3 + k, false, false)
 

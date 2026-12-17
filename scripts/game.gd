@@ -244,7 +244,6 @@ func _ready() -> void:
 		var before := Themes.event_id()
 		Themes.choose_event(str(c.get("event", "")))
 		if Themes.event_id() != before and state == State.TITLE:
-			_build_sky()
 			_spawn_runner()
 			_go_title())
 	Themes.choose_event("")
@@ -450,6 +449,9 @@ func _reset_run() -> void:
 		n.visible = false
 
 func _go_title() -> void:
+	# Also catch an event received during a run without recolouring it mid-stride.
+	if _sky_event != Themes.event_id():
+		_build_sky()
 	get_tree().paused = false
 	daily_key = ""
 	_reset_run()
@@ -1503,6 +1505,8 @@ func _step_bats(delta: float, h: Dictionary, at: Dictionary) -> void:
 			sfx.play(Sfx.BAT)
 	for b in _bats.duplicate():
 		b.life += delta
+		var size_factor := lerpf(0.15, 1.35, smoothstep(0.0, 0.42, b.life))
+		var hit_radius := BAT_HIT_R * size_factor
 		var hunting: bool = not b.gone and not b.flee and b.life < 3.5
 		var rel: Vector3 = b.rel
 		var vel: Vector3 = b.vel
@@ -1511,11 +1515,11 @@ func _step_bats(delta: float, h: Dictionary, at: Dictionary) -> void:
 			var dist := to.length()
 			var sp: float = BAT_SPEED + 0.59 * (at.n - 1)
 			vel = vel.lerp(to / maxf(dist, 0.01) * sp, 1.0 - exp(-3.0 * delta))
-			if dist < BAT_HIT_R * 1.6 and _slide_t > 0.0:
+			if dist < hit_radius * 1.6 and _slide_t > 0.0:
 				# Ducked under it: it sweeps over his back and away.
 				b.gone = true
 				vel = Vector3(randf_range(-3.0, 3.0), 4.0, 6.0)
-			elif dist < BAT_HIT_R and _shield_t <= 0.0:
+			elif dist < hit_radius and _shield_t <= 0.0:
 				light = maxf(0.0, light - BAT_STEAL)
 				b.gone = true
 				vel = Vector3(randf_range(-4.0, 4.0), 5.0, -3.0)
@@ -1530,7 +1534,7 @@ func _step_bats(delta: float, h: Dictionary, at: Dictionary) -> void:
 		b.vel = vel
 		var node: BatModel = b.node
 		node.position = Vector3(x, 0.0, -s) + rel
-		node.scale = Vector3.ONE * lerpf(0.15, 1.35, smoothstep(0.0, 0.42, b.life))
+		node.scale = Vector3.ONE * size_factor
 		if vel.length() > 0.1:
 			node.rotation.y = atan2(-vel.x, -vel.z)
 		node.animate(delta, 1.5 if hunting else 1.0)
@@ -2086,6 +2090,9 @@ func _make_environment() -> void:
 ## Draw the sky in the environment background pass. It does not need a
 ## camera-centred mesh or a per-frame transform.
 var _sky_material: ShaderMaterial
+var _sun_clouds: MeshInstance3D
+var _sky_event: String
+
 func _build_sky() -> void:
 	if not _sky_material:
 		_sky_material = ShaderMaterial.new()
@@ -2095,16 +2102,19 @@ func _build_sky() -> void:
 		_env.sky.radiance_size = Sky.RADIANCE_SIZE_32
 		_env.sky.sky_material = _sky_material
 		_env.background_mode = Environment.BG_SKY
-		var sky := Mesher.new()
-		Models.sky(sky, Models.at(Vector3(0, 0, 81)))
-		var sun := sky.to_instance()
+		_sun_clouds = MeshInstance3D.new()
+		_sun_clouds.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		var mat := StandardMaterial3D.new()
 		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		mat.vertex_color_use_as_albedo = true
 		mat.vertex_color_is_srgb = true
-		sun.material_override = mat
-		add_child(sun)
+		_sun_clouds.material_override = mat
+		add_child(_sun_clouds)
+	_sky_event = Themes.event_id()
 	var bands := Themes.sky()
+	var sky := Mesher.new()
+	Models.sky(sky, Models.at(Vector3(0, 0, 81)), Themes.event().get("sky", []))
+	_sun_clouds.mesh = sky.commit()
 	_sky_material.set_shader_parameter("sunset", bands[3])
 	_sky_material.set_shader_parameter("zenith", bands[7])
 
