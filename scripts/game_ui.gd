@@ -216,6 +216,7 @@ func collect_drop(screen_position: Vector2) -> void:
 ## A short callout that names the House you just entered, then fades.
 class Banner:
 	extends Control
+	signal finished
 	var _title := ""
 	var _sub := ""
 	var _life := 0.0
@@ -237,6 +238,8 @@ class Banner:
 			modulate.a = clampf(minf(_t / 0.25, _life / 0.5), 0.0, 1.0)
 			pivot_offset = size / 2.0
 			scale = Vector2.ONE * (1.0 + 0.04 * maxf(0.0, 1.0 - _t / 0.25))
+			if _life <= 0.0:
+				finished.emit()
 		elif modulate.a > 0.0:
 			modulate.a = 0.0
 	func _draw() -> void:
@@ -493,10 +496,11 @@ func _build_title() -> void:
 	# The sun-drops you hold.
 	_bank = UiKit.ScoreChip.new(true)
 	_title.add_child(_bank)
-	_pin(_bank, TOP_LEFT, Rect2(24, _top + 8, 200, 64))
+	# The first wing starts at _top + 70, independent of viewport width.
+	_pin(_bank, TOP_LEFT, Rect2(24, _top, 184, 52))
 	var bank_glyph := UiKit.DropGlyph.new(30)
 	_bank.add_child(bank_glyph)
-	bank_glyph.position = Vector2(18, 17)
+	bank_glyph.position = Vector2(15, 11)
 
 	var gear := UiKit.GlyphIcon.new(UiKit.GlyphIcon.Icon.SETTINGS)
 	_title.add_child(gear)
@@ -721,7 +725,15 @@ func _build_hud() -> void:
 	_hud.add_child(_dawn)
 	_pin(_dawn, Rect2(0, 0, 1, 0), Rect2(28, _top + 176, -56, 44))
 
+	_pop = UiKit.label("", UiKit.display_font(), 34, UiKit.OCHRE_LIGHT, 10)
+	_pop.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_pop.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_pop.hide()
+	_hud.add_child(_pop)
+	_pin(_pop, TOP_CENTER, Rect2(-260, _top + 270, 520, 60))
+	_pop.pivot_offset = Vector2(260, 30)
 	_banner = Banner.new()
+	_banner.finished.connect(_next_pop)
 	_hud.add_child(_banner)
 	# Above the vanishing point so the first hazard stays visible.
 	_pin(_banner, TOP_CENTER, Rect2(-260, _top + 242, 520, 104))
@@ -767,6 +779,7 @@ func show_hud(day_name := "") -> void:
 	_last_drops = -1
 	_move_cue.clear()
 	danger_signs.reset()
+	_clear_pops()
 	_last_night = -1
 	_last_house = ""
 	_hud.visible = true
@@ -883,26 +896,45 @@ class Splash:
 		var side := d * k
 		draw_texture_rect(_tex, Rect2(c - Vector2(side, side) / 2.0, Vector2(side, side)), false)
 
-## A short line that pops under the sun meter: "Sun-string +3".
-var _pops_live := 0 ## pops on screen now: a new one sits under the last
-func pop(text: String) -> void:
-	var l := UiKit.label(text, UiKit.display_font(), 34, UiKit.OCHRE_LIGHT, 10)
-	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_hud.add_child(l)
-	_pin(l, TOP_CENTER, Rect2(-260, _top + (370 if _banner._life > 0 else 240) + 52 * (_pops_live % 3), 520, 60))
-	_pops_live += 1
-	l.tree_exited.connect(func(): _pops_live = maxi(_pops_live - 1, 0))
-	l.pivot_offset = Vector2(260, 30)
-	l.scale = Vector2.ONE * 0.6
-	var tw := l.create_tween()
-	tw.tween_property(l, "scale", Vector2.ONE, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	tw.tween_interval(0.7)
-	tw.parallel().tween_property(l, "position:y", l.position.y - 30.0, 0.9)
-	tw.tween_property(l, "modulate:a", 0.0, 0.35)
-	tw.tween_callback(l.queue_free)
+## One slot below the meter. The banner owns it through the entire fade.
+## Keep only the two most recent notices so an old bonus cannot trail a
+## busy stretch of road for several seconds.
+var _pop: Label
+var _pop_tween: Tween
+var _pending_pops: Array[String] = []
 
-## Names the House you just walked into.
+func _clear_pops() -> void:
+	if _pop_tween:
+		_pop_tween.kill()
+	_pop.hide()
+	_pending_pops.clear()
+
+func pop(text: String) -> void:
+	if _pending_pops.size() >= 2:
+		_pending_pops.pop_front()
+	_pending_pops.append(text)
+	_next_pop()
+
+func _next_pop() -> void:
+	if _pop.visible or _banner._life > 0.0 or _pending_pops.is_empty() or not _hud.visible:
+		return
+	_pop.text = _pending_pops.pop_front()
+	_pop.label_settings.font_size = 34
+	UiKit.fit(_pop, 510.0)
+	_pop.size = Vector2(520, 60)
+	_pop.position.y = _top + 270
+	_pop.scale = Vector2.ONE * 0.6
+	_pop.modulate.a = 1.0
+	_pop.show()
+	_pop_tween = _pop.create_tween()
+	_pop_tween.tween_property(_pop, "scale", Vector2.ONE, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_pop_tween.tween_property(_pop, "position:y", _top + 240, 0.72)
+	_pop_tween.parallel().tween_property(_pop, "modulate:a", 0.0, 0.26).set_delay(0.46)
+	_pop_tween.tween_callback(_pop.hide)
+	_pop_tween.tween_callback(_next_pop)
+
 func show_banner(title: String, sub: String) -> void:
+	_clear_pops()
 	_banner.show_banner(tr(title), tr(sub))
 
 ## The Sunstone's charge, how far night has fallen, and how close the jaguars are.

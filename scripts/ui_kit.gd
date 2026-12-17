@@ -904,6 +904,7 @@ class Wordmark:
 	## launch splash is carrying it here), or already in place.
 	enum Sun { GROW, HIDDEN, PLACED }
 	var sun := Sun.GROW
+	var _subtitle: Label
 	var _t := 0.0
 
 	func _init() -> void:
@@ -911,11 +912,24 @@ class Wordmark:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 		texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
 
+	func _ready() -> void:
+		_subtitle = UiKit.label(tr("MAYA TEMPLE RUNNER"), UiKit.display_font(), 28, UiKit.GOLD, 10, UiKit.PLUM)
+		_subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_subtitle.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		_subtitle.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(_subtitle)
+		UiKit.fit(_subtitle, 566.0, 16)
+		_subtitle.size = Vector2(600, 60)
+		_subtitle.position = Vector2(20, 220)
+		_subtitle.modulate.a = 0.0
+
 	func replay() -> void:
 		_t = 0.0
+		_subtitle.modulate.a = 0.0
 
 	func _process(delta: float) -> void:
 		if sun == Sun.HIDDEN:
+			_subtitle.modulate.a = 0.0
 			# Held rolled up until the launch splash lands.
 			_t = 0.0
 			queue_redraw()
@@ -962,10 +976,8 @@ class Wordmark:
 		draw_string(font, pos + Vector2(0, 6), text, HORIZONTAL_ALIGNMENT_CENTER, 640, fs, Color("#EE6928", reveal))
 		draw_string(font, pos, text, HORIZONTAL_ALIGNMENT_CENTER, 640, fs, Color("#FFDA55", reveal))
 		draw_string(font, pos - Vector2(0, 3), text, HORIZONTAL_ALIGNMENT_CENTER, 640, fs, Color(UiKit.IVORY, reveal))
-		var sub := Vector2(0, pos.y + 51)
-		var subtitle := "D U S K   R U N"
-		draw_string_outline(font, sub, subtitle, HORIZONTAL_ALIGNMENT_CENTER, 640, 28, 12, Color(UiKit.PLUM, reveal))
-		draw_string(font, sub, subtitle, HORIZONTAL_ALIGNMENT_CENTER, 640, 28, Color(UiKit.GOLD, reveal))
+		_subtitle.position.y = pos.y + 11.0
+		_subtitle.modulate.a = reveal
 
 # ============================================================ sun meter ===
 

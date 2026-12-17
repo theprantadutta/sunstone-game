@@ -24,11 +24,11 @@ Run,दौड़ो,দৌড়াও,اركض,Correr,Lari,Correr,Koş,Бежа
 Restart to update,अपडेट के लिए रीस्टार्ट करो,আপডেটের জন্য রিস্টার্ট করো,أعد التشغيل للتحديث,Reinicie para atualizar,Mulai ulang untuk memperbarui,Reinicia para actualizar,Güncellemek için yeniden başlat,Перезапусти для обновления,Neustart für Update,Riavvia per aggiornare,Khởi động lại để cập nhật
 Best %s m,सर्वश्रेष्ठ %s m,সেরা %s m,الأفضل %s m,Recorde %s m,Terbaik %s m,Récord %s m,En iyi %s m,Рекорд %s m,Rekord %s m,Record %s m,Kỷ lục %s m
 Carry the sun to dawn,सूरज को भोर तक ले जाओ,সূর্যকে ভোর পর্যন্ত নিয়ে যাও,احمل الشمس حتى الفجر,Leve o sol até a aurora,Bawa matahari hingga fajar,Lleva el sol hasta el amanecer,Güneşi şafağa taşı,Донеси солнце до рассвета,Trag die Sonne bis zum Morgen,Porta il sole fino all'alba,Mang mặt trời tới bình minh
-Night %d,रात %d,রাত %d,الليلة %d,Noite %d,Malam %d,Noche %d,Gece %d,Ночь %d,Nacht %d,Notte %d,Đêm %d
-%s m,%s m,%s m,%s m,%s m,%s m,%s m,%s m,%s m,%s m,%s m,%s m
 Head start,तेज़ शुरुआत,দ্রুত শুরু,انطلاقة سريعة,Largada,Lari awal,Ventaja,Hızlı başlangıç,Фора,Vorsprung,Scatto iniziale,Khởi đầu nhanh
 Head start  ×%d,तेज़ शुरुआत  ×%d,দ্রুত শুরু  ×%d,انطلاقة سريعة  ×%d,Largada  ×%d,Lari awal  ×%d,Ventaja  ×%d,Hızlı başlangıç  ×%d,Фора  ×%d,Vorsprung  ×%d,Scatto iniziale  ×%d,Khởi đầu nhanh  ×%d
 Daily dusk: %s,रोज़ की सांझ: %s,রোজকার গোধূলি: %s,غسق اليوم: %s,Crepúsculo diário: %s,Senja harian: %s,Ocaso diario: %s,Günlük alacakaranlık: %s,Сумерки дня: %s,Abendlauf: %s,Crepuscolo del giorno: %s,Hoàng hôn ngày: %s
+%s m,%s m,%s m,%s m,%s m,%s m,%s m,%s m,%s m,%s m,%s m,%s m
+Night %d,रात %d,রাত %d,الليلة %d,Noite %d,Malam %d,Noche %d,Gece %d,Ночь %d,Nacht %d,Notte %d,Đêm %d
 The sun is rising,सूरज उग रहा है,সূর্য উঠছে,الشمس تشرق,O sol está nascendo,Matahari sedang terbit,El sol está saliendo,Güneş doğuyor,Солнце встаёт,Die Sonne geht auf,Il sole sta sorgendo,Mặt trời đang mọc
 Swipe,स्वाइप,সোয়াইপ,السحب,Deslize,Geser,Deslizar,Kaydırma,Свайп,Wischen,Scorrimento,Vuốt
 Light,हल्का,হালকা,خفيف,Leve,Ringan,Suave,Hafif,Лёгкий,Leicht,Leggero,Nhẹ
@@ -214,6 +214,7 @@ That purchase couldn't be verified.,उस ख़रीदारी की प�
 Received.,मिल गया।,পাওয়া গেছে।,تم الاستلام.,Recebido.,Diterima.,Recibido.,Alındı.,Получено.,Erhalten.,Ricevuto.,Đã nhận.
 "Thank you, patron.","धन्यवाद, संरक्षक।","ধন্যবাদ, পৃষ্ঠপোষক।",شكرًا لك أيها الراعي.,"Obrigado, patrono.","Terima kasih, patron.","Gracias, mecenas.","Teşekkürler, hami.","Спасибо, меценат.","Danke, Gönner.","Grazie, mecenate.","Cảm ơn, người bảo trợ."
 The Pass is yours. Everything is open.,पास तुम्हारा है। सब कुछ खुला है।,পাস তোমার। সবকিছু খোলা।,البطاقة لك. كل شيء مفتوح.,O Passe é seu. Tudo liberado.,Pass milikmu. Semua terbuka.,El Pase es tuyo. Todo está abierto.,Pass senin. Her şey açık.,Пропуск твой. Всё открыто.,Der Pass gehört dir. Alles ist offen.,Il Pass è tuo. Tutto è aperto.,Pass là của bạn. Mọi thứ đã mở.
+MAYA TEMPLE RUNNER,माया मंदिर की दौड़,মায়া মন্দিরে দৌড়,سباق معبد المايا,CORRIDA NO TEMPLO MAIA,PELARI KUIL MAYA,CARRERA EN EL TEMPLO MAYA,MAYA TAPINAĞI KOŞUSU,ЗАБЕГ В ХРАМЕ МАЙЯ,LAUF DURCH DEN MAYA-TEMPEL,CORSA NEL TEMPIO MAYA,ĐƯỜNG CHẠY ĐỀN MAYA
 First steps,पहले कदम,প্রথম পদক্ষেপ,الخطوات الأولى,Primeiros passos,Langkah pertama,Primeros pasos,İlk adımlar,Первые шаги,Erste Schritte,Primi passi,Bước đầu
 Past the jaguars,जगुआरों से आगे,জাগুয়ার পেরিয়ে,متجاوز الجاغوار,Além dos jaguares,Melewati jaguar,Tras los jaguares,Jaguarların ötesinde,Мимо ягуаров,An den Jaguaren vorbei,Oltre i giaguari,Vượt bầy báo
 First dawn,पहली भोर,প্রথম ভোর,الفجر الأول,Primeira aurora,Fajar pertama,Primer amanecer,İlk şafak,Первый рассвет,Erster Morgen,Prima alba,Bình minh đầu
