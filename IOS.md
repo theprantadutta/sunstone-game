@@ -35,22 +35,44 @@ and `application/version`), so no bump is needed. Android and iOS share build 13
    splash-to-title handover, the localized subtitle under the wordmark, and
    frame pacing on a continuous run. The Android budgets (60 fps, ≤300 draws,
    ~90k primitives) were measured on the Tab A9 and the A24 only.
-2. **Screenshots.** The Play sets live in `store/screenshots/<locale>/`
-   (12 languages, built by `tools/make_store_art.py` from
-   `store/raw/<locale>/`). App Store Connect needs 6.9" iPhone (1320×2868 or
-   1290×2796) and 13" iPad (2064×2752) sizes. The simplest route is to run
-   the same `dev_shots` sequence on an iPhone and iPad simulator or device.
-   On iOS there's no `run-as`; drop a `dev_shots` file into the app's
-   `user://` folder (Documents) through Xcode → Devices → Download/Replace
-   Container, or temporarily set `_shots = true` in `game.gd` for a local
-   build only. Then add an `appstore` mode to `make_store_art.py` with those
-   sizes. The captions in `store/captions.json` can be reused. Map Play
-   locales to App Store ones: hi-IN→hi, bn-BD→(App Store has no Bengali;
-   use en), ar→ar-SA, pt-BR, id, es-419→es-MX, tr-TR→tr, ru-RU→ru,
-   de-DE→de-DE, it-IT→it, vi.
-3. **What's New** text for 2.0.0: a new look for the whole game (runner,
-   road, sky, HUD, icon), easier-to-read jaguar attacks, smoother swipes. The
-   Play release notes, once written, can be reused.
+2. **Screenshots for App Store Connect.** Do what was done for Play in
+   December 2026 (see `store/LISTING.md` → Store artwork), at Apple's sizes:
+   - **What exists:** the Play sets in `store/screenshots/<locale>/`
+     (12 languages, phone 1080×2160 and tablet 1080×1920, plus a feature
+     graphic), built by `python tools/make_store_art.py` from the raw
+     device shots in `store/raw/<locale>/{phone,tablet}/`. Captions for every
+     language are in `store/captions.json`. Reuse them, don't retranslate.
+   - **Sizes Apple needs:** 6.9" iPhone (1320×2868 or 1290×2796) and 13"
+     iPad (2064×2752). The old sets are in `store/appstore/iphone-6.9`,
+     `iphone-6.3` and `ipad-13`. Replace them.
+   - **Capture.** The game stages the shots itself: with a `dev_shots` file
+     in `user://`, a debug build plays the 8 store frames
+     (01_title … 08_glyphs), prints `[shot] <name>` and freezes each for
+     3 s, then prints `[shot] done`. A `dev_lang` file holding a game
+     language code (hi bn ar pt id es tr ru de it vi) sets the language.
+     On Android `tools/capture_store_shots.sh` does all of it over adb. On
+     iOS there's no run-as. Easiest is the Simulator (iPhone 16 Pro Max and
+     iPad Pro 13"): `xcrun simctl get_app_container booted
+     com.pranta.sunstone data` gives the container, so write the two files
+     into `Documents/` (Godot's `user://` on iOS), launch with `xcrun simctl
+     launch --console booted com.pranta.sunstone`, and on each `[shot]` line
+     run `xcrun simctl io booted screenshot <name>.png`. Loop over the 12
+     languages. Put the raws in `store/raw-ios/<locale>/{iphone,ipad}/`.
+   - **Build the art.** Add an `appstore` mode to `make_store_art.py`:
+     new SIZES entries for iphone (1320×2868) and ipad (2064×2752), reading
+     `store/raw-ios/`, writing `store/appstore/<locale>/{iphone,ipad}/`.
+     The caption band, frame and Chrome text layout stay as they are. On
+     the Mac set `CHROME="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"`.
+     Review a contact sheet of every language before uploading.
+   - **Locales.** Play → App Store: en-US, hi-IN→hi, bn-BD (App Store has no
+     Bengali, skip), ar→ar-SA, pt-BR, id, es-419→es-MX, tr-TR→tr,
+     ru-RU→ru, de-DE, it-IT→it, vi.
+   - **Upload** in App Store Connect → the app → 2.0.0 → each localization →
+     Previews and Screenshots, after the owner says go. Delete the old
+     screenshots first (max 10 per size).
+3. **What's New** text for 2.0.0: reuse the Play release notes in
+   `store/release-notes/2.0.0.txt` (12 languages, Play's tag format; paste
+   each block into its App Store localization).
 4. Submit 2.0.0 (build 13) for review, after the owner says go.
 
 ## To do next on the Mac (added 2026-11-24): languages

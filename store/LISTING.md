@@ -34,7 +34,8 @@ browser isn't in the usual place.
 Store order: 04_pack, 03_flare, 02_leap, 05_fire, 06_dawn, 01_title, 07_shop,
 08_glyphs (`_order` in captions.json).
 
-**Capturing the raw shots** uses a debug build in store-shots mode, one
+**Capturing the raw shots**: `tools/capture_store_shots.sh <serial> store/raw/<locale>/<phone|tablet> [lang]`
+does the steps below. It uses a debug build in store-shots mode, one
 language at a time, on the A24 (phone) and the Tab A9 (tablet):
 `run-as com.pranta.sunstone touch files/dev_shots`, then
 `echo <lang> > files/dev_lang` (the game's code: hi, pt, es, ...; nothing for
@@ -43,10 +44,14 @@ English). Launch the game and grab a `screencap` each time logcat prints
 uses the year-round look (events off) and leaves the save untouched. en-US raws
 are PNG and the other locales are JPEG (q90), which keeps the repo small.
 
-**Not yet on Play.** As of 2026-12-17 only the 2.0.0 icon was uploaded (the
-owner asked for that). These screenshots and the feature graphics are ready
-but waiting for the owner's go-ahead. Old listing assets in Play are named
-`nov-phone-*` and `nov-tablet7-*`.
+**On Play since 2026-12-17:** the 2.0.0 icon, plus all 12 languages'
+screenshots and feature graphics (asset names `v2-<locale>-...` in Play's
+asset library). Play Console's upload control takes one file at a time and
+orders assets by when they finish uploading, so upload each slot's files
+one by one, in order.
+
+**Release notes** for each version: `store/release-notes/<version>.txt`, in
+Play's `<lang>...</lang>` format.
 
 The App Store sets in `appstore/` still show the old design. See `IOS.md`.
 

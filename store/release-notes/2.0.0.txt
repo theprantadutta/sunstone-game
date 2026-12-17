@@ -1,0 +1,96 @@
+<en-US>
+Sunstone 2.0: a whole new look!
+• New runner, causeway, sky and HUD, with a brand-new icon
+• Clearer jaguar attacks: a crouch, a roar and a warning ring before every leap
+• Smoother, more responsive swipes and a better chase camera
+• The night haze is easier to see through
+• Performance and stability improvements
+</en-US>
+<hi-IN>
+Sunstone 2.0: बिल्कुल नया रूप!
+• नया धावक, रास्ता, आसमान और HUD, साथ में नया आइकन
+• जगुआर के हमले अब साफ़ दिखते हैं: हर छलांग से पहले झुकना, दहाड़ और चेतावनी
+• स्वाइप पहले से ज़्यादा सहज और तेज़, कैमरा भी बेहतर
+• रात की धुंध में अब ज़्यादा साफ़ दिखता है
+• प्रदर्शन और स्थिरता में सुधार
+</hi-IN>
+<bn-BD>
+Sunstone 2.0: একদম নতুন রূপ!
+• নতুন দৌড়বিদ, পথ, আকাশ আর HUD, সাথে নতুন আইকন
+• জাগুয়ারের আক্রমণ এখন স্পষ্ট: প্রতি লাফের আগে ঝুঁকে বসা, গর্জন আর সতর্ক সংকেত
+• আরও মসৃণ আর দ্রুত সোয়াইপ, আরও ভালো ক্যামেরা
+• রাতের কুয়াশায় এখন আরও পরিষ্কার দেখা যায়
+• পারফরম্যান্স ও স্থিতিশীলতার উন্নতি
+</bn-BD>
+<ar>
+Sunstone 2.0: مظهر جديد بالكامل!
+• عدّاء وطريق وسماء وواجهة جديدة، مع أيقونة جديدة
+• هجمات الجاغوار أوضح: انحناءة وزئير وحلقة تحذير قبل كل قفزة
+• سحب أنعم وأسرع استجابة وكاميرا مطاردة أفضل
+• رؤية أوضح عبر ضباب الليل
+• تحسينات في الأداء والثبات
+</ar>
+<pt-BR>
+Sunstone 2.0: um visual totalmente novo!
+• Novo corredor, caminho, céu e HUD, com um ícone novo
+• Ataques dos jaguares mais claros: agachar, rugido e alerta antes de cada salto
+• Deslizes mais suaves e responsivos e uma câmera melhor
+• Fica mais fácil enxergar na névoa da noite
+• Melhorias de desempenho e estabilidade
+</pt-BR>
+<id>
+Sunstone 2.0: tampilan yang serba baru!
+• Pelari, jalan, langit, dan HUD baru, plus ikon baru
+• Serangan jaguar lebih jelas: merunduk, auman, dan tanda peringatan sebelum melompat
+• Geseran lebih mulus dan responsif, kamera pengejaran lebih baik
+• Kabut malam kini lebih mudah ditembus pandangan
+• Peningkatan performa dan stabilitas
+</id>
+<es-419>
+Sunstone 2.0: ¡un look completamente nuevo!
+• Nuevo corredor, calzada, cielo y HUD, con un ícono nuevo
+• Ataques de jaguar más claros: se agacha, ruge y avisa antes de cada salto
+• Deslizamientos más fluidos y precisos, y una mejor cámara
+• Se ve mejor a través de la neblina nocturna
+• Mejoras de rendimiento y estabilidad
+</es-419>
+<tr-TR>
+Sunstone 2.0: baştan sona yeni bir görünüm!
+• Yeni koşucu, yol, gökyüzü ve arayüz, yepyeni bir simgeyle
+• Jaguar saldırıları daha net: her sıçrayıştan önce çömelme, kükreme ve uyarı
+• Daha akıcı ve hızlı kaydırmalar, daha iyi takip kamerası
+• Gece sisinin içi artık daha iyi görünüyor
+• Performans ve kararlılık iyileştirmeleri
+</tr-TR>
+<ru-RU>
+Sunstone 2.0: совершенно новый облик!
+• Новый бегун, дорога, небо и интерфейс, а также новая иконка
+• Атаки ягуаров заметнее: прижимается, рычит и предупреждает перед прыжком
+• Более плавные и отзывчивые свайпы, улучшенная камера
+• Сквозь ночную дымку видно лучше
+• Улучшения производительности и стабильности
+</ru-RU>
+<de-DE>
+Sunstone 2.0: ein komplett neuer Look!
+• Neuer Läufer, Weg, Himmel und HUD, dazu ein neues Icon
+• Jaguarangriffe sind klarer: Ducken, Brüllen und Warnring vor jedem Sprung
+• Flüssigere, direktere Wischgesten und eine bessere Kamera
+• Durch den Nachtdunst sieht man besser
+• Verbesserte Leistung und Stabilität
+</de-DE>
+<it-IT>
+Sunstone 2.0: un look tutto nuovo!
+• Nuovo corridore, strada, cielo e HUD, con una nuova icona
+• Attacchi dei giaguari più chiari: si acquatta, ruggisce e avvisa prima di ogni balzo
+• Scorrimenti più fluidi e reattivi e una telecamera migliore
+• Si vede meglio attraverso la foschia notturna
+• Miglioramenti di prestazioni e stabilità
+</it-IT>
+<vi>
+Sunstone 2.0: diện mạo hoàn toàn mới!
+• Người chạy, con đường, bầu trời và giao diện mới, cùng biểu tượng mới
+• Báo đốm tấn công rõ ràng hơn: cúi mình, gầm và cảnh báo trước mỗi cú vồ
+• Vuốt mượt và nhạy hơn, camera bám theo tốt hơn
+• Nhìn xuyên màn sương đêm dễ hơn
+• Cải thiện hiệu năng và độ ổn định
+</vi>
