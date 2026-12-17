@@ -62,12 +62,19 @@ switches: shots or video sequence, language, no event, the iOS shop tabs,
 and a seeded offline save (11,860 sun-drops, best 4,215 m, 18 of 24 glyphs).
 Apply it, run the scripts, then revert it. Never commit the patch applied.
 
+**2.0.1 (build 14), same day:** build 13 had been uploaded already, so the
+owner asked for 2.0.1 (14) on both platforms. It adds the new Android
+notification icon, a white winged sun from `tools/make_notification_icon.py`
+written into the plugin source and the prebuilt AAR. The App Store Connect
+version was renamed from 2.0.0 to 2.0.1, keeping its text and media. Build 13
+stays in TestFlight unused. Android 2.0.1 (code 14) still needs its AAB built
+on the Windows PC (no JDK on the Mac).
+
 **Still to do:**
 
-1. Export the iOS release build (with the language list) and upload build 13
-   (the owner uses Transporter). Check it on a real iPhone: icon, dark and
+1. Upload build 14 (the owner uses Transporter). Check it on a real iPhone: icon, dark and
    tinted variants, splash-to-title, the localized subtitle, frame pacing.
-2. Attach build 13 to 2.0.0. The 8 in-app purchases stay as they are.
+2. Attach build 14 to 2.0.1. The 8 in-app purchases stay as they are.
    Submit for review **after the owner says go**.
 
 ## Languages (added 2026-11-24; App Store side done for 2.0.0)
