@@ -2,7 +2,7 @@
 centred on a transparent 1024 px canvas (the plum around it is the boot
 splash's bg_color). The game takes this same image over when it starts and
 flies it up into the wordmark (GameUI.Splash), so its proportions follow
-UiKit.Wordmark: disc radius r, count marks from r + 8 to r + 22, and ink
+UiKit.Wordmark: disc radius r, count marks from r + 4 to r + 22, and ink
 widths scaled from the wordmark's r = 58.
 
 It also writes the Android splash icon (android-res/, copied into the Gradle
@@ -19,56 +19,71 @@ Run from the repo root: python tools/make_splash.py
 import math
 from PIL import Image, ImageDraw
 
-INK = (27, 20, 16, 255)
-STUCCO = (239, 227, 200, 255)
-OCHRE = (227, 168, 47, 255)
-OCHRE_LIGHT = (255, 227, 160, 255)
+INK = "#1B1410"
+STUCCO = "#E3D5BA"
+OCHRE = "#E3A82F"
+HUB = "#E8BD6B"  # UiKit.OCHRE_LIGHT blended 40% toward ochre
+PLUM = "#201637"
+GOLD = "#E8B65B"
+JADE = "#6DC9BC"
 
 N = 1024
 R = 150.0  # disc radius; GameUI.Splash.GLYPH_R must match R / N
-K = R / 58.0  # scale from the wordmark's glyph
-SS = 4  # supersampling
+SS = 4
+WING_SCALE = 0.55  # shorten only the free length beyond x = 38
+WING_RADIUS = math.hypot(38 + 153 * WING_SCALE, 22 + 10)
 
 
-def ellipse_pts(cx, cy, rx, ry, ang, seg=64):
-    pts = []
-    for i in range(seg):
-        t = math.tau * i / seg
-        x, y = math.cos(t) * rx, math.sin(t) * ry
-        pts.append((cx + x * math.cos(ang) - y * math.sin(ang), cy + x * math.sin(ang) + y * math.cos(ang)))
-    return pts
+def draw(n, radius, *, wings=False):
+    """Render in Wordmark's local coordinates, where the disc radius is 58."""
+    image = Image.new("RGBA", (n * SS, n * SS))
+    d = ImageDraw.Draw(image)
+    k = radius * SS / 58.0
+    c = (n * SS - 1) / 2
 
+    def point(x, y):
+        return round(c + k * x), round(c + k * y)
 
-def line(d, a, b, width, col):
-    d.line([a, b], fill=col, width=int(round(width)))
-    for p in (a, b):
-        d.ellipse([p[0] - width / 2, p[1] - width / 2, p[0] + width / 2, p[1] + width / 2], fill=col)
+    def circle(r, fill, edge=None, width=0):
+        d.ellipse([point(-r, -r), point(r, r)], fill, edge, round(width * k))
 
+    def bar(x0, x1, y, width, color, angle=0):
+        # Square ends, like the three thick strokes on each side of the title.
+        cs, sn = math.cos(angle), math.sin(angle)
+        d.polygon([point(x * cs - v * sn, x * sn + v * cs)
+                   for x, v in [(x0, y - width / 2), (x1, y - width / 2),
+                                (x1, y + width / 2), (x0, y + width / 2)]], color)
 
-def draw(n, R):
-    K = R / 58.0
-    s = SS
-    img = Image.new("RGBA", (n * s, n * s), (0, 0, 0, 0))
-    d = ImageDraw.Draw(img)
-    c = (n * s / 2, n * s / 2)
-    r = R * s
-    k = K * s
-    # Twenty count marks: ink with an ochre core.
+    if wings:
+        for side in (-1, 1):
+            for j, color in enumerate((JADE, GOLD, JADE)):
+                end = 38 + (153 - j * 27) * WING_SCALE
+                y = -22 + 18 * j
+                bar(side * 38, side * end, y, 20, PLUM)
+                bar(side * 38, side * (end - 4), y, 11, color)
+
+    circle(64, PLUM)
     for i in range(20):
-        a = math.tau * i / 20 - math.pi / 2
-        u = (math.cos(a), math.sin(a))
-        line(d, (c[0] + u[0] * (r + 8 * k), c[1] + u[1] * (r + 8 * k)), (c[0] + u[0] * (r + 22 * k), c[1] + u[1] * (r + 22 * k)), 8 * k, INK)
-        line(d, (c[0] + u[0] * (r + 9 * k), c[1] + u[1] * (r + 9 * k)), (c[0] + u[0] * (r + 21 * k), c[1] + u[1] * (r + 21 * k)), 4 * k, OCHRE)
-    # The cartouche, its petals and hub.
-    d.ellipse([c[0] - r, c[1] - r, c[0] + r, c[1] + r], fill=STUCCO, outline=INK, width=int(4 * k))
+        angle = math.tau * i / 20
+        # Rounded tips preserve the boot animation's outer radius of 84.
+        bar(62, 80, 0, 10, PLUM, angle)
+        x, y = 80 * math.cos(angle), 80 * math.sin(angle)
+        d.ellipse([point(x - 4, y - 4), point(x + 4, y + 4)], PLUM)
+        bar(65, 77, 0, 5, GOLD, angle)
+
+    circle(60, STUCCO, INK, 4)
     for i in range(4):
         a = math.pi / 4 + i * math.pi / 2
-        pc = (c[0] + math.cos(a) * r * 0.38, c[1] + math.sin(a) * r * 0.38)
-        pts = ellipse_pts(pc[0], pc[1], r * 0.36, r * 0.22, a)
-        d.polygon(pts, fill=OCHRE, outline=INK, width=int(3 * k))
-    hub = r * 0.17
-    d.ellipse([c[0] - hub, c[1] - hub, c[0] + hub, c[1] + hub], fill=tuple(int(OCHRE_LIGHT[i] * 0.6 + OCHRE[i] * 0.4) for i in range(3)) + (255,), outline=INK, width=int(3 * k))
-    return img.resize((n, n), Image.LANCZOS)
+        cs, sn = math.cos(a), math.sin(a)
+        petals = []
+        for j in range(64):
+            t = math.tau * j / 64
+            u, v = 58 * (0.38 + 0.36 * math.cos(t)), 58 * 0.22 * math.sin(t)
+            petals.append(point(u * cs - v * sn, u * sn + v * cs))
+        d.polygon(petals, OCHRE)
+        d.line(petals + petals[:1], INK, round(3 * k), joint="curve")
+    circle(58 * 0.17 + 1.5, HUB, INK, 3)
+    return image.resize((n, n), Image.Resampling.LANCZOS)
 
 
 OUTER = 1.0 + 26.0 / 58.0  # outer edge of the count marks (with their round caps), in disc radii

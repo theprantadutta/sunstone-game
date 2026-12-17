@@ -14,11 +14,10 @@ dawn readable at a glance, and make the end of a run land.
 
 ## The world — the codex comes alive where there is light
 
-The road changes from warm pigment to indigo as the sun goes down.
+The road keeps its warm pigment as the sun goes down.
 
-- The edge of the Sunstone's light is a soft gold ring. The road outside it
-  retains pale outlines and a trace of each House's colours. The stone's
-  charge still determines how far ahead you can see.
+- A soft sight haze builds with distance as the stone drains. Its reach
+  stays between 8 and 30 metres, with opacity capped at 0.86.
 - Warm sunlight, cool shadows and a narrow rim define the runner. A soft
   contact shadow shrinks during jumps. The materials use no shadow maps.
 - A gradient sky, scattered stars and layered silhouettes of distant
@@ -40,16 +39,23 @@ red rules, their words written in squared glyph blocks.
 
 | Name | Hex | Role |
 |---|---|---|
-| Stucco | `#EFE3C8` | the page (always with the bark-paper texture) |
+| Stucco | `#E3D5BA` | the page (always with the bark-paper texture) |
+| Ivory | `#F2E6D0` | title lettering, score and button labels |
+| Light ochre | `#EBCB93` | HUD accents and sun hub highlight |
 | Ink | `#1B1410` | linework, text on paper, the stamp edge under buttons |
 | Cinnabar | `#B8322A` | register rules, page frames, danger |
 | Ochre | `#E3A82F` | sun glyph and sun-drops |
-| Gold | `#FFCA43` | meter marks and the way to dawn |
+| Gold | `#E8B65B` | meter marks and the way to dawn |
 | Plum | `#201637` | score backdrops, callouts and outlines |
-| Jade | `#49E5D1` | wings on the title |
-| Coral | `#FF8740` to `#E73932` | primary buttons |
+| Jade | `#6DC9BC` | wings on the title |
+| Coral | `#EA8656` to `#BF4440` | primary buttons |
 | Maya blue | `#3FA7B5` | painted temple bands in the world |
+| Dusk | `#25204A` to `#C4605C` | title and icon sky, purple to rose |
 | Night | `#0B0E24` | the dim behind an open page |
+
+The launcher emblem uses the wordmark's cream sun, four inked ochre petals,
+plum halo and 20 gold ticks. The teal, gold and teal wings are 45% shorter
+to fit the square. The splash keeps the sun alone until the wings unfold.
 
 ## Type
 
