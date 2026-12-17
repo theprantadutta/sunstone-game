@@ -429,7 +429,7 @@ shelf is hidden on iOS (`GameUI.market_tabs`). iOS store art: `store/appstore/`.
   Android AAB sent for Play review on 2026-12-17 (100% rollout, release notes
   in all 12 languages: `store/release-notes/2.0.0.txt`), together with the new
   icon, screenshots and feature graphics for all 12 listing languages
-  (`store/LISTING.md`). Merged to master locally; not pushed. iOS steps:
+  (`store/LISTING.md`). Merged to master and pushed. iOS steps:
   `IOS.md` → 2.0.0.
 - **Android 1.4.3 (code 11)** was the Play release before (AAB built 2026-11-24, which
   the owner uploads). It's the 11 languages above, checked on the A24 and the tablet
