@@ -70,7 +70,14 @@ version was renamed from 2.0.0 to 2.0.1, keeping its text and media. Build 13
 stays in TestFlight unused. Android 2.0.1 (code 14) still needs its AAB built
 on the Windows PC (no JDK on the Mac).
 
-**Still to do:**
+**Product page art** (header 21:9 and search results 3:2) was redrawn from
+the new look. Use `python3 tools/make_appstore_creative.py` with raws in
+`store/raw-ios/creative/`. The steps are in `tools/appstore_capture/README.md`.
+Only English has these assets; the other languages fall back to English.
+
+**Submitted:** 2.0.1 (build 14) was sent to App Review on 2026-12-17.
+
+**Done, kept for reference:**
 
 1. Upload build 14 (the owner uses Transporter). Check it on a real iPhone: icon, dark and
    tinted variants, splash-to-title, the localized subtitle, frame pacing.

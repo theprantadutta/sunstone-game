@@ -13,6 +13,9 @@ Needs Godot 4.7 at `/Applications/Godot.app`, `ffmpeg`, Python 3 with Pillow.
      that never syncs: 11,860 sun-drops, best 4,215 m, 48 runs and 18 of 24
      glyphs.
      Markers are printed with frame numbers.
+     `SUNSTONE_NOUI` hides the HUD. `SUNSTONE_FOV` holds the vertical field
+     of view, so landscape renders show the whole scene (used for the
+     product page header and search art: 60 for 21:9, 56 for 16:9 and 54 for 3:2).
    - `scripts/game_ui.gd`: `SUNSTONE_IOS_UI` hides the Play-only Pass tab.
    - `project.godot`: a borderless window override, so the window can be
      bigger than the screen. MJPEG quality is set to 0.95. The scripts
@@ -32,3 +35,9 @@ if the sequence in `game.gd` `_run_video` changes. App Store Connect wants
 15–30 s, 30 fps, iPhone 886×1920 and iPad 1200×1600.
 To upload through the browser in pieces under 10 MB, re-encode in two passes
 at about 2.5 Mbit/s (`-preset veryslow -b:v 2550k`, AAC 160k).
+
+Product page header and search images (21:9 3840×1646, 16:9 5244×2950,
+3:2 3840×2560): render the shots with `SUNSTONE_NOUI=1 SUNSTONE_FOV=<fov>
+python3 tools/appstore_capture/movie_shots.py . <w> <h> en <dir>`, copy the dawn shot
+(header) and the leap shot (search) into `store/raw-ios/creative/`, then run
+`python3 tools/make_appstore_creative.py`.

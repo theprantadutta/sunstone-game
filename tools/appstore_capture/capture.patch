@@ -1,13 +1,13 @@
 diff --git a/project.godot b/project.godot
-index 0c173fb..fac0dc5 100644
+index 29c6811..5f5ac7a 100644
 --- a/project.godot
 +++ b/project.godot
 @@ -25,6 +25,9 @@ config/name.ios="Sunstone"
  
  window/size/viewport_width=720
  window/size/viewport_height=1280
-+window/size/window_width_override=1200
-+window/size/window_height_override=1600
++window/size/window_width_override=3840
++window/size/window_height_override=2560
 +window/size/borderless=true
  window/stretch/mode="canvas_items"
  window/stretch/aspect="expand"
@@ -21,7 +21,7 @@ index 0c173fb..fac0dc5 100644
 +
 +movie_writer/mjpeg_quality=0.95
 diff --git a/scripts/game.gd b/scripts/game.gd
-index 6143ab0..e5b48d4 100644
+index 6143ab0..88dc187 100644
 --- a/scripts/game.gd
 +++ b/scripts/game.gd
 @@ -188,10 +188,10 @@ var _invincible := false
@@ -49,7 +49,17 @@ index 6143ab0..e5b48d4 100644
  	online = Online.new()
  	add_child(online)
  	online.firebase = Firebase.new()
-@@ -335,7 +340,18 @@ func _ready() -> void:
+@@ -268,6 +273,9 @@ func _ready() -> void:
+ 	camera = Camera3D.new()
+ 	camera.keep_aspect = Camera3D.KEEP_WIDTH
+ 	camera.fov = 52.0
++	if OS.is_debug_build() and OS.get_environment("SUNSTONE_FOV") != "":
++		camera.keep_aspect = Camera3D.KEEP_HEIGHT
++		camera.fov = float(OS.get_environment("SUNSTONE_FOV"))
+ 	camera.near = 0.3
+ 	camera.far = 140.0
+ 	add_child(camera)
+@@ -335,9 +343,22 @@ func _ready() -> void:
  	save.save_to_disk()
  	online.track("app_open", {"launches": save.launches, "runs": save.runs,
  		"version": str(ProjectSettings.get_setting("application/config/version", ""))})
@@ -68,8 +78,12 @@ index 6143ab0..e5b48d4 100644
 +		online.start(save)
  	if FileAccess.file_exists("user://perf_noui"):
  		ui.visible = false
++	if OS.is_debug_build() and OS.get_environment("SUNSTONE_NOUI") != "":
++		ui.visible = false
  	if FileAccess.file_exists("user://perf_noworld"):
-@@ -2373,7 +2389,7 @@ func _run_video() -> void:
+ 		world.visible = false
+ 	_dev_perf_flags()
+@@ -2373,7 +2394,7 @@ func _run_video() -> void:
  	_tour_seed = 2024
  	await _wait(3.0)
  	_go_title()
@@ -78,7 +92,7 @@ index 6143ab0..e5b48d4 100644
  	await _wait(6.0)
  	_autopilot = true
  	_invincible = true
-@@ -2384,14 +2400,14 @@ func _run_video() -> void:
+@@ -2384,14 +2405,14 @@ func _run_video() -> void:
  			_go_title()
  			_dev_start = starts[k] + (5.0 if n == 1 and k == 0 else 1.0)
  			_start_run()
@@ -95,7 +109,7 @@ index 6143ab0..e5b48d4 100644
  	await _wait(2.0)
  	light = 0.2
  	await _wait(7.0)
-@@ -2400,7 +2416,7 @@ func _run_video() -> void:
+@@ -2400,7 +2421,7 @@ func _run_video() -> void:
  	_go_title()
  	_dev_start = Nights.start(2) - 40.0
  	_start_run()
@@ -104,7 +118,7 @@ index 6143ab0..e5b48d4 100644
  	await _wait(10.0)
  	_autopilot = false
  	_invincible = false
-@@ -2409,31 +2425,31 @@ func _run_video() -> void:
+@@ -2409,31 +2430,31 @@ func _run_video() -> void:
  	await _wait(1.5)
  	ui._market_tab = 0
  	ui._open_market()
