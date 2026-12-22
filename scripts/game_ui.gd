@@ -39,6 +39,7 @@ var _top := 28.0 ## below the status bar / camera cutout
 var _title: Control
 var _wordmark: UiKit.Wordmark
 var _best: UiKit.ScoreChip
+var _free_btn: UiKit.GlyphButton
 var _hud: Control
 var _move_cue: MoveCue
 var danger_signs: DangerSigns
@@ -304,12 +305,16 @@ func close_modal() -> bool:
 
 ## Draws every letter once, invisibly, at the sizes the game uses, so a
 ## banner, a pop or the results page never stalls rasterising glyphs mid-run.
+## One size a frame, after the splash: all at once held up the first frame.
 class FontWarmup:
 	extends Control
-	var frames := 0
+	const DISPLAY := [52, 46, 30, 34, 38, 28, 26, 24, 88, 92, 48, 42, 36, 32, 22, 21, 19, 16]
+	const TEXT := [24, 26, 28, 22, 30, 32, 21, 23, 20, 34]
+	var _text := ""
+	var _step := 0
 	func _init() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
-	func _draw() -> void:
+	func _ready() -> void:
 		var text := ""
 		for c in range(32, 127):
 			text += char(c)
@@ -323,21 +328,27 @@ class FontWarmup:
 					if c.unicode_at(0) > 126 and not seen.has(c):
 						seen[c] = true
 						text += c
-		var y := 10.0
-		for size in [16, 19, 21, 22, 24, 26, 28, 30, 32, 34, 36, 38, 42, 46, 48, 52, 88, 92]:
-			draw_string(UiKit.display_font(), Vector2(0, y), text, HORIZONTAL_ALIGNMENT_LEFT, -1, size, Color(1, 1, 1, 0.004))
-			y += 4.0
-		for weight in [800, 900]:
-			for size in [20, 21, 22, 23, 24, 26, 28, 30, 32, 34]:
-				draw_string(UiKit.text_font(weight), Vector2(0, y), text, HORIZONTAL_ALIGNMENT_LEFT, -1, size, Color(1, 1, 1, 0.004))
-				y += 4.0
+		_text = text
+	func _draw() -> void:
+		var font: Font = UiKit.display_font()
+		var size := 0
+		if _step < DISPLAY.size():
+			size = DISPLAY[_step]
+		else:
+			var k := _step - DISPLAY.size()
+			if k >= TEXT.size() * 2:
+				return
+			font = UiKit.text_font(900 if k % 2 == 0 else 800)
+			size = TEXT[k / 2]
+		draw_string(font, Vector2(0, 10), _text, HORIZONTAL_ALIGNMENT_LEFT, -1, size, Color(1, 1, 1, 0.004))
 	func _process(_delta: float) -> void:
-		frames += 1
-		if frames > 3:
+		_step += 1
+		if _step > DISPLAY.size() + TEXT.size() * 2:
 			queue_free()
+		else:
+			queue_redraw()
 
 func setup(save: SaveData, online: Online, ads: Ads, store: Store) -> void:
-	_root().add_child(FontWarmup.new())
 	_save = save
 	_online = online
 	_ads = ads
@@ -467,7 +478,13 @@ func _build_title() -> void:
 
 	_best = UiKit.ScoreChip.new()
 	_title.add_child(_best)
-	_pin(_best, BOTTOM_CENTER, Rect2(-170, -258, 340, 58))
+	_free_btn = _free_drops_button()
+	_free_btn.font_size = 26
+	_title.add_child(_free_btn)
+	_pin(_free_btn, BOTTOM_CENTER, Rect2(8, -268, 312, 78))
+	_free_btn.visible = false
+	_ads.rewarded_ready_changed.connect(func(_ready: bool): _place_free_button())
+	_place_free_button()
 
 	# The menu: one glyph per page of the codex, labelled underneath.
 	var menu := [
@@ -531,8 +548,14 @@ func show_title(save: SaveData) -> void:
 		_wordmark.replay()
 	_refresh_title()
 
+## The free sun-drops sit beside the best score while there's an ad to watch.
+func _place_free_button() -> void:
+	_free_btn.visible = _free_drops_left()
+	_pin(_best, BOTTOM_CENTER, Rect2(-320, -258, 312, 58) if _free_btn.visible else Rect2(-170, -258, 340, 58))
+
 ## Bank and menu badges: what's waiting since you last looked.
 func _refresh_title() -> void:
+	_place_free_button()
 	_bank.set_text(UiKit.thousands(_save.bank))
 	_menu_icons["Offerings"].badge = _save.offering_ready(MayaCalendar.today_local())
 	_menu_icons["Glyphs"].badge = Glyphs.unclaimed(_save) > 0
@@ -828,8 +851,9 @@ func set_night(n: int, house: String, t: float, dawn: bool) -> void:
 
 ## The launch: the boot splash's sun glyph (same image, same place) rises
 ## and settles into the title wordmark while the plum behind it fades away,
-## then the wings unfurl above the wordmark. Holds a moment first so the
-## world's first frames are drawn behind the plum.
+## then the wings unfurl above the wordmark. The world's first frames are drawn
+## behind the plum; it leaves as soon as they're through.
+const FLIGHT := 0.55
 func play_splash() -> void:
 	var layer := CanvasLayer.new()
 	layer.layer = 100
@@ -838,16 +862,18 @@ func play_splash() -> void:
 	layer.add_child(splash)
 	splash.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_wordmark.sun = UiKit.Wordmark.Sun.HIDDEN
-	for i in 4:
+	for i in 3:
 		await get_tree().process_frame
-	await get_tree().create_timer(0.3).timeout
+	if OS.is_debug_build():
+		print("[boot] title drawn at %d ms" % Time.get_ticks_msec())
 	var target := _wordmark.global_position + Vector2(320, 96)
 	var tw := splash.create_tween()
-	tw.tween_method(func(t: float): splash.fly(t, target), 0.0, 1.0, 0.8).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+	tw.tween_method(func(t: float): splash.fly(t, target), 0.0, 1.0, FLIGHT).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
 	await tw.finished
 	_wordmark.sun = UiKit.Wordmark.Sun.PLACED
 	_wordmark.replay()
 	layer.queue_free()
+	_root().add_child(FontWarmup.new())
 
 ## The splash overlay: the launch splash's plum and its glyph, drawn exactly
 ## where the system drew them. On Android that's the system splash (Godot's
@@ -969,6 +995,69 @@ func flash_flare() -> void:
 	var tw := create_tween()
 	tw.tween_property(_flare_rect, "modulate:a", 0.0, 0.45)
 	tw.tween_callback(func(): _flare_rect.visible = false)
+
+# ------------------------------------------------------------- watch ads ---
+# Every ad the player can choose goes through _ad_button: it always says
+# "Watch ad", shows when one is loading or there's none, and pays only for an
+# ad watched to the end.
+
+const FREE_DROPS_A_DAY := 5
+const FREE_BOOSTS_A_DAY := 3
+
+## A button that plays a rewarded ad and then calls [reward]. [again]: it stays
+## for another go. Place and size it before adding it to the page.
+func _ad_button(text: String, placement: String, reward: Callable, kind := UiKit.GlyphButton.Kind.SECONDARY, again := false) -> UiKit.GlyphButton:
+	var b := UiKit.GlyphButton.new(text, kind)
+	b.plays_ad = true
+	b.font_size = 24
+	var busy := [false]
+	b.pressed.connect(func():
+		if busy[0]:
+			return
+		busy[0] = true
+		var words := b.text
+		b.text = tr("Loading ad…")
+		var result: Ads.Result = await _watch(placement)
+		# Watched is watched: it pays even if the page has closed meanwhile.
+		if result == Ads.Result.EARNED:
+			reward.call()
+		if not is_instance_valid(b):
+			return
+		if result == Ads.Result.EARNED:
+			if not again:
+				b.visible = false
+				return
+		else:
+			b.text = tr("No ad right now") if result == Ads.Result.UNAVAILABLE else tr("Watch it all to get it")
+			await get_tree().create_timer(1.8).timeout
+			if not is_instance_valid(b):
+				return
+		b.text = words
+		busy[0] = false)
+	return b
+
+func _watch(placement: String) -> Ads.Result:
+	var result: Ads.Result = await _ads.watch(placement)
+	_online.track("ad_watch", {"placement": placement, "result": Ads.Result.keys()[result].to_lower()})
+	return result
+
+## Pays sun-drops into the bank.
+func _pay(drops: int) -> void:
+	_save.bank += drops
+	_save.save_to_disk()
+	_online.queue_sync()
+	_refresh_title()
+
+func _free_drops_left() -> bool:
+	return _ads.offers() and _save.ads_left("free_drops", FREE_DROPS_A_DAY, MayaCalendar.today_local()) > 0
+
+## Sun-drops for an ad, a few times a day: title, shop and results share it.
+func _free_drops_button(after := Callable()) -> UiKit.GlyphButton:
+	return _ad_button(tr("Watch ad: +%d") % Ads.FREE_DROPS, "free_drops", func():
+		_save.count_ad("free_drops", MayaCalendar.today_local())
+		_pay(Ads.FREE_DROPS)
+		if after.is_valid():
+			after.call(), UiKit.GlyphButton.Kind.SECONDARY, true)
 
 # ---------------------------------------------------------------- pages ---
 
@@ -1303,6 +1392,8 @@ func _open_glyphs() -> void:
 	take.position = Vector2(56, 940)
 	take.size = Vector2(300, 100)
 	page.add_child(take)
+	# Once a glyph is taken, its place offers the same again for an ad.
+	var twice: Array[UiKit.GlyphButton] = []
 	var close := UiKit.GlyphButton.new(tr("Close"), UiKit.GlyphButton.Kind.SECONDARY)
 	close.font_size = 28
 	close.position = Vector2(370, 940)
@@ -1315,6 +1406,9 @@ func _open_glyphs() -> void:
 	var show := func(i: int) -> void:
 		var d: Dictionary = Glyphs.DEFS[i]
 		var st: String = _save.glyphs.get(d.id, "")
+		for b in twice:
+			b.queue_free()
+		twice.clear()
 		for t in tiles:
 			t.selected = t.index == i
 		title.text = tr(d.title)
@@ -1339,7 +1433,8 @@ func _open_glyphs() -> void:
 		for t in tiles:
 			if t.selected:
 				var id: String = Glyphs.DEFS[t.index].id
-				if _save.claim_glyph(id) > 0:
+				var paid := _save.claim_glyph(id)
+				if paid > 0:
 					_save.save_to_disk()
 					_online.track("glyph_claim", {"id": id})
 					_online.queue_sync()
@@ -1347,6 +1442,12 @@ func _open_glyphs() -> void:
 					t.queue_redraw()
 					show.call(t.index)
 					_refresh_title()
+					if _ads.offers():
+						var more := _ad_button(tr("Watch ad: +%d") % paid, "double_glyph", _pay.bind(paid))
+						more.position = Vector2(56, 940)
+						more.size = Vector2(300, 100)
+						page.add_child(more)
+						twice.append(more)
 				return)
 	# Open on the first glyph waiting to be taken, else the first not yet earned.
 	var start := 0
@@ -1410,21 +1511,15 @@ func _open_offerings() -> void:
 			if d.state == "today":
 				d.state = "taken"
 				d.queue_redraw()
-		take.get_child(0).text = tr("+%d sun-drops") % got
+		take.text = tr("+%d sun-drops") % got
 		_refresh_title()
-		if _ads.rewarded_ready():
-			var twice := UiKit.GlyphButton.new(tr("Watch to double it"), UiKit.GlyphButton.Kind.SECONDARY)
-			twice.font_size = 24
+		if _ads.offers():
+			var twice := _ad_button(tr("Watch ad: double it"), "double_offering", func():
+				_pay(got)
+				if is_instance_valid(take):
+					take.text = tr("+%d sun-drops") % (got * 2))
 			twice.position = Vector2(56, 716)
-			twice.size = Vector2(488, 70)
-			twice.pressed.connect(func():
-				twice.visible = false
-				if await _ads.show_rewarded("double_offering"):
-					_save.bank += got
-					_save.save_to_disk()
-					_online.queue_sync()
-					take.get_child(0).text = tr("+%d sun-drops") % (got * 2)
-					_refresh_title())
+			twice.size = Vector2(488, 76)
 			page.add_child(twice)
 		else:
 			get_tree().create_timer(0.9).timeout.connect(func(): _offerings.visible = false))
@@ -1982,6 +2077,8 @@ var _preview_box: SubViewportContainer
 ## The shop: runners, outfits, hats and stone hues to try on and buy (for
 ## sun-drops or real money), charms, boosts, and the treasury. Tabs switch
 ## the shelf; the body rebuilds in place.
+var _shop_free: UiKit.GlyphButton
+var _shop_try: UiKit.GlyphButton
 func _open_market() -> void:
 	if _market:
 		_market.queue_free()
@@ -2020,6 +2117,19 @@ func _open_market() -> void:
 		_market.visible = false
 		_free_preview())
 	page.add_child(close)
+	if _free_drops_left():
+		close.position.x = 370
+		close.size.x = 174
+		_shop_free = _free_drops_button(func():
+			if _market and is_instance_valid(_market) and _market.visible:
+				_fill_market()
+				if not _free_drops_left() and is_instance_valid(_shop_free):
+					_shop_free.visible = false
+					close.position.x = 56
+					close.size.x = 488)
+		_shop_free.position = Vector2(56, 996)
+		_shop_free.size = Vector2(304, 80)
+		page.add_child(_shop_free)
 	_fill_market()
 	page.open()
 
@@ -2139,6 +2249,8 @@ func _fill_shelf(body: Control, shelf: String) -> void:
 			card.state = tr("Wearing") if shelf != "Runners" else tr("Running")
 		elif _owns_item(item):
 			card.state = tr("Yours")
+		elif _save.trial_left(item.id) > 0:
+			card.state = tr("On trial")
 		else:
 			var dp := Shop.drops_price(item)
 			if dp > 0:
@@ -2161,6 +2273,17 @@ func _fill_shelf(body: Control, shelf: String) -> void:
 	_shop_action.size = Vector2(488, 92)
 	body.add_child(_shop_action)
 	_shop_action.pressed.connect(func(): _shop_act(shelf))
+	_shop_try = _ad_button(tr("Watch ad: try it a day"), "trial", func():
+		var id: String = _shop_sel[shelf]
+		_save.start_trial(shelf, id)
+		_save.save_to_disk()
+		looks_changed.emit()
+		if _market and is_instance_valid(_market) and _market.visible:
+			_fill_market())
+	_shop_try.font_size = 22
+	_shop_try.position = Vector2(56, 892)
+	_shop_try.size = Vector2(278, 92)
+	body.add_child(_shop_try)
 	_market_note = UiKit.label("", UiKit.text_font(900), 20, UiKit.CINNABAR)
 	_market_note.position = Vector2(58, 296)
 	body.add_child(_market_note)
@@ -2205,13 +2328,26 @@ func _shop_choose(shelf: String) -> void:
 		label.text = tr("Buy for %s") % _store.prices.get(Shop.product_of(item), "…") if _store.ready_to_sell() else tr("Treasury closed")
 	else:
 		label.text = tr("Patrons only")
+	# Not yours yet: wear it for a day for an ad, beside the price.
+	var lent := _save.trial_left(item.id)
+	_shop_try.visible = not _owns_item(item) and lent <= 0 and _ads.offers()
+	if not _owns_item(item) and lent > 0:
+		_shop_caption.text = tr("Yours for %d more hours") % ceili(lent / 3600.0)
+		if worn:
+			label.text = tr("Buy for %s") % (UiKit.thousands(dp) if dp > 0 else str(_store.prices.get(Shop.product_of(item), "…")))
+		else:
+			label.text = tr("Wear") if shelf != "Runners" else tr("Run as %s") % item.title.split(" ")[0]
+	_shop_action.position.x = 344.0 if _shop_try.visible else 56.0
+	_shop_action.size.x = 200.0 if _shop_try.visible else 488.0
+	_shop_action._layout()
 
 ## The button: buy (sun-drops or the store), or put on what you own.
 func _shop_act(shelf: String) -> void:
 	var item := _shop_item(shelf)
-	if item.is_empty() or item.id == _worn(shelf):
+	var lent := _save.trial_left(str(item.get("id", ""))) > 0
+	if item.is_empty() or (item.id == _worn(shelf) and (_owns_item(item) or not lent)):
 		return
-	if not _owns_item(item):
+	if not _owns_item(item) and not (lent and item.id != _worn(shelf)):
 		var dp := Shop.drops_price(item)
 		if dp > 0:
 			if not _save.buy_item(item.id, dp):
@@ -2272,6 +2408,18 @@ func _fill_boosts(body: Control) -> void:
 			else:
 				_market_note.text = tr("Not enough sun-drops yet."))
 		body.add_child(btn)
+		if _ads.offers() and _save.ads_left("free_boost", FREE_BOOSTS_A_DAY, MayaCalendar.today_local()) > 0:
+			var free := _ad_button(tr("Watch ad: get one"), "free_boost", func():
+				_save.count_ad("free_boost", MayaCalendar.today_local())
+				_save.give_boost(id)
+				_save.save_to_disk()
+				_online.queue_sync()
+				if _market and is_instance_valid(_market) and _market.visible:
+					_fill_market())
+			free.font_size = 22
+			free.position = Vector2(264, y + 122)
+			free.size = Vector2(280, 70)
+			body.add_child(free)
 		y += 210.0
 
 ## The Sunstone Pass: what it opens, and its two plans (each with the free
@@ -2449,7 +2597,8 @@ func show_reward_offer(reward: int) -> bool:
 	ring.position = Vector2(410, 140)
 	ring.size = Vector2(130, 130)
 	page.add_child(ring)
-	var watch := UiKit.GlyphButton.new(tr("Watch for +%d") % reward, UiKit.GlyphButton.Kind.PRIMARY)
+	var watch := UiKit.GlyphButton.new(tr("Watch ad: +%d") % reward, UiKit.GlyphButton.Kind.PRIMARY)
+	watch.plays_ad = true
 	watch.font_size = 28
 	watch.position = Vector2(56, 330)
 	watch.size = Vector2(488, 100)
@@ -2483,6 +2632,7 @@ func show_second_wind(cost: int, held: int) -> void:
 	var m := _modal(560, 0.35)
 	_offer = m[0]
 	var page: UiKit.Page = m[1]
+	_pin(page, BOTTOM_CENTER, Rect2(-300, -690, 600, 560)) # low, so he stays in view above it
 	page.seed = 83
 	_headline(page, tr("Second wind"))
 	page.add_child(UiKit.wrapped(tr("Rise again where you fell, with the jaguars driven off and the stone relit."),
@@ -2496,25 +2646,30 @@ func show_second_wind(cost: int, held: int) -> void:
 	held_l.position = Vector2(58, 296)
 	page.add_child(held_l)
 	var can_pay := held >= cost
-	var by_ad := _ads.rewarded_ready() and cost > 0
+	var by_ad := _ads.offers() and cost > 0
 	var rise := UiKit.GlyphButton.new(tr("Rise again") if cost == 0 else tr("Rise for %d") % cost, UiKit.GlyphButton.Kind.PRIMARY)
-	rise.font_size = 22 if by_ad else 30
-	rise.position = Vector2(56, 342)
-	rise.size = Vector2(238 if by_ad else 488, 108)
+	rise.font_size = 24 if by_ad else 30
+	rise.position = Vector2(56, 446 if by_ad else 342)
+	rise.size = Vector2(238 if by_ad else 488, 92 if by_ad else 108)
 	rise.visible = can_pay
 	page.add_child(rise)
-	var watch := UiKit.GlyphButton.new(tr("Watch to rise"), UiKit.GlyphButton.Kind.PRIMARY)
-	watch.font_size = 22 if can_pay else 30
-	watch.position = Vector2(306 if can_pay else 56, 342)
-	watch.size = Vector2(238 if can_pay else 488, 108)
+	var watch := UiKit.GlyphButton.new(tr("Watch ad: rise again"), UiKit.GlyphButton.Kind.PRIMARY)
+	watch.plays_ad = true
+	watch.font_size = 30
+	watch.position = Vector2(56, 336)
+	watch.size = Vector2(488, 100)
 	watch.visible = by_ad
 	page.add_child(watch)
 	var no := UiKit.GlyphButton.new(tr("Let it end"), UiKit.GlyphButton.Kind.SECONDARY)
 	no.font_size = 26
 	no.position = Vector2(56, 460)
 	no.size = Vector2(488, 80)
+	if by_ad:
+		no.position = Vector2(306 if can_pay else 56, 446)
+		no.size = Vector2(238 if can_pay else 488, 92)
 	page.add_child(no)
 	var done := [false]
+	var loading := [false]
 	var finish := func(accepted: bool) -> void:
 		if done[0]:
 			return
@@ -2529,12 +2684,24 @@ func show_second_wind(cost: int, held: int) -> void:
 		if done[0]:
 			return
 		ring.set_process(false) # the ad is the player's choice; don't let the clock run out under it
-		var earned := await _ads.show_rewarded("second_wind")
+		if loading[0]:
+			return
+		loading[0] = true
+		watch.text = tr("Loading ad…")
+		var result: Ads.Result = await _watch("second_wind")
 		if done[0]:
 			return
+		if result == Ads.Result.UNAVAILABLE:
+			watch.text = tr("No ad right now")
+			if can_pay:
+				ring.set_process(true) # sun-drops still will do
+				return
+			await get_tree().create_timer(1.4).timeout
+			if done[0]:
+				return
 		done[0] = true
 		_offer.visible = false
-		if earned:
+		if result == Ads.Result.EARNED:
 			second_wind_by_ad.emit()
 		else:
 			second_wind_declined.emit())
@@ -2601,7 +2768,7 @@ class ShareStrip:
 		var r := Rect2(Vector2(0, 8), size - Vector2(0, 8))
 		UiKit.draw_paper(self, UiKit.torn(r, 29, 2.0))
 		UiKit.draw_rule(self, Vector2(18, 22), Vector2(size.x - 18, 22), UiKit.CINNABAR, 3.0, 31)
-		var font := UiKit.display_font()
+		var font: Font = UiKit.display_font()
 		var title := tr("Sunstone: Maya Temple Runner")
 		var tw := font.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, 40).x
 		var c := Vector2(size.x / 2.0, size.y / 2.0 + 10)
@@ -2867,22 +3034,33 @@ func show_results(cause: String, metres: int, drop_count: int, best: int, is_bes
 	var glyph := UiKit.DropGlyph.new(36)
 	glyph.position = Vector2(58, 326)
 	page.add_child(glyph)
+	var watch_ref: Array = [null]
 	var drops := UiKit.label(tr("+%d sun-drops") % drop_count, UiKit.text_font(900), 32, UiKit.INK)
 	drops.position = Vector2(106, 318)
 	page.add_child(drops)
-	if drop_count > 0 and _ads.rewarded_ready():
-		var twice := UiKit.GlyphButton.new(tr("Watch: double"), UiKit.GlyphButton.Kind.PRIMARY)
-		twice.font_size = 20
-		twice.position = Vector2(384, 310)
-		twice.size = Vector2(170, 60)
-		twice.pressed.connect(func():
-			twice.visible = false
-			if await _ads.show_rewarded("double_drops"):
-				_save.bank += drop_count
-				_save.save_to_disk()
-				_online.queue_sync()
-				drops.text = tr("+%d sun-drops") % (drop_count * 2))
-		page.add_child(twice)
+	# An ad for sun-drops, in a register of its own: the run's again, or the
+	# free ones when the run gathered fewer than those.
+	var watch: UiKit.GlyphButton
+	if drop_count >= Ads.FREE_DROPS and _ads.offers() or drop_count > 0 and _ads.offers() and not _free_drops_left():
+		watch = _ad_button(tr("Watch ad: double sun-drops"), "double_drops", func():
+			_pay(drop_count)
+			if is_instance_valid(drops):
+				drops.text = tr("+%d sun-drops") % (drop_count * 2), UiKit.GlyphButton.Kind.PRIMARY)
+	elif _free_drops_left():
+		watch = _free_drops_button(func():
+			if is_instance_valid(drops):
+				drops.text = tr("+%d sun-drops") % (drop_count + Ads.FREE_DROPS)
+			if is_instance_valid(watch_ref[0]):
+				watch_ref[0].visible = false)
+		watch_ref[0] = watch
+	var below := 0.0
+	if watch:
+		below = 92.0
+		page.offset_top -= below
+		watch.font_size = 26
+		watch.position = Vector2(56, 476)
+		watch.size = Vector2(508, 84)
+		page.add_child(watch)
 
 	var best_text := tr("New best") if is_best else tr("Best %s m") % UiKit.thousands(best)
 	var highlight := is_best
@@ -2901,13 +3079,13 @@ func show_results(cause: String, metres: int, drop_count: int, best: int, is_bes
 	_rule(page, 460, 23)
 
 	var again := UiKit.GlyphButton.new(tr("Run again"), UiKit.GlyphButton.Kind.PRIMARY)
-	again.position = Vector2(56, 484)
+	again.position = Vector2(56, 484 + below)
 	again.size = Vector2(508, 116)
 	again.pressed.connect(func(): again_pressed.emit())
 	page.add_child(again)
 	var home := UiKit.GlyphButton.new(tr("Home"), UiKit.GlyphButton.Kind.SECONDARY)
 	home.font_size = 30
-	home.position = Vector2(56, 614)
+	home.position = Vector2(56, 614 + below)
 	home.size = Vector2(508, 96)
 	home.pressed.connect(func(): home_pressed.emit())
 	page.add_child(home)
@@ -2916,15 +3094,15 @@ func show_results(cause: String, metres: int, drop_count: int, best: int, is_bes
 		home.size = Vector2(316, 96)
 		var share := UiKit.GlyphButton.new(tr("Share"), UiKit.GlyphButton.Kind.SECONDARY)
 		share.font_size = 30
-		share.position = Vector2(384, 614)
+		share.position = Vector2(384, 614 + below)
 		share.size = Vector2(180, 96)
-		share.pressed.connect(func(): _share_run(metres, night_line, page, [again, home, share]))
+		share.pressed.connect(func(): _share_run(metres, night_line, page, [again, home, share] if watch == null or not watch.visible else [again, home, share, watch]))
 		page.add_child(share)
 
 	# The one orchestrated moment: the page unfolds, then the distance is
 	# counted out — in both kinds of numerals.
 	page.open()
-	var tw := create_tween()
+	var tw := page.create_tween()
 	tw.tween_interval(0.5)
 	tw.tween_method(func(v: float):
 		dist.text = tr("%s m") % UiKit.thousands(int(v))

@@ -358,5 +358,16 @@
  "Language": "Idioma",
  "Language: %s": "Idioma: %s",
  "Phone language": "Idioma do celular",
- "MAYA TEMPLE RUNNER": "CORRIDA NO TEMPLO MAIA"
+ "MAYA TEMPLE RUNNER": "CORRIDA NO TEMPLO MAIA",
+ "Loading ad…": "Carregando anúncio…",
+ "No ad right now": "Sem anúncio agora",
+ "Watch it all to get it": "Assista até o fim para ganhar",
+ "Watch ad: +%d": "Ver anúncio: +%d",
+ "Watch ad: double it": "Ver anúncio: dobrar",
+ "On trial": "Em teste",
+ "Watch ad: try it a day": "Ver anúncio: use por 1 dia",
+ "Yours for %d more hours": "Seu por mais %d horas",
+ "Watch ad: get one": "Ver anúncio: ganhe um",
+ "Watch ad: rise again": "Ver anúncio: levantar",
+ "Watch ad: double sun-drops": "Ver anúncio: dobrar gotas de sol"
 }

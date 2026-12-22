@@ -56,6 +56,10 @@ var pose := Pose.IDLE
 var raise := 0.0
 var _phase := 0.0
 var _fall_t := 0.0
+var _fall_kind := "trip" ## Falls.KINDS
+var fall := PackedFloat32Array() ## this frame of the fall, all of Falls.COLS
+var _stagger := 0.0 ## 1 → 0: thrown off balance by a clip
+var _stagger_side := 1.0
 var _hold_up := 0.0 # idle: the Sunstone raised overhead
 var _last_pose := Pose.IDLE
 var _since_change := 1.0
@@ -533,9 +537,11 @@ func _joint(parent: Node3D, pos: Vector3) -> Node3D:
 ## uses. Trying on a hat rebuilds only the head; trying it on again is free.
 static var _meshes := {}
 
-## Prepare both meshes before the opening sweep. Only the playable runner
-## needs a second set. Both use the same bones and expression material.
+## Only the playable runner needs a second set of meshes, for the chase camera.
+## Both use the same bones and expression material. They're built a part at a
+## time (build_chase_part, on the title) or all at once when use_chase needs them.
 var prepare_chase := false
+var _chase_jobs: Array[Callable] = []
 var _instances: Array[MeshInstance3D] = []
 var _portrait: Array[ArrayMesh] = []
 var _chase: Array[ArrayMesh] = []
@@ -545,7 +551,16 @@ func _register_lod(instance: MeshInstance3D, compact: ArrayMesh) -> void:
 	_portrait.append(instance.mesh)
 	_chase.append(compact)
 
+## Builds the next missing chase mesh; false when there are none left.
+func build_chase_part() -> bool:
+	if _chase_jobs.is_empty():
+		return false
+	_chase_jobs.pop_front().call()
+	return true
+
 func use_chase(enabled: bool) -> void:
+	while enabled and build_chase_part():
+		pass
 	for i in _instances.size():
 		_instances[i].mesh = _chase[i] if enabled else _portrait[i]
 
@@ -564,7 +579,10 @@ func _part(parent: Node3D, key: String, build: Callable, tail := false) -> void:
 	var mi := MeshInstance3D.new()
 	mi.mesh = _part_mesh(key, build, parent == _rig, tail, false)
 	if prepare_chase:
-		_register_lod(mi, _part_mesh(key, build, parent == _rig, tail, true))
+		var slot := _instances.size()
+		var skinned := parent == _rig
+		_register_lod(mi, null)
+		_chase_jobs.append(func(): _chase[slot] = _part_mesh(key, build, skinned, tail, true))
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	if parent == _rig:
 		mi.skeleton = NodePath("..")
@@ -577,9 +595,31 @@ func _key(part: String, colors: Array) -> String:
 		k += "|" + (c.to_html() if c is Color else str(c))
 	return k
 
-func start_fall() -> void:
+## Ends a run: [kind] is one of Falls.KINDS.
+func start_fall(kind := "trip") -> void:
 	pose = Pose.FALL
+	_fall_kind = kind
 	_fall_t = 0.0
+	_stagger = 0.0
+	fall = Falls.sample(kind, 0.0)
+
+## Back on his feet at once, with no blend from however he was lying.
+func stand(as_pose := Pose.RUN) -> void:
+	pose = as_pose
+	_last_pose = as_pose
+	_pose_from.clear()
+	_since_change = 1.0
+	_stagger = 0.0
+	fall.clear()
+
+## Knocked sideways without falling: [side] is where the blow came from.
+func stagger(side: float) -> void:
+	_stagger = 1.0
+	_stagger_side = signf(side) if side != 0.0 else 1.0
+
+## The middle of his head, in the world.
+func head_global() -> Vector3:
+	return _head.global_transform * HEAD_C
 
 ## A quick knee-bend when he touches down from a jump.
 func land() -> void:
@@ -625,6 +665,17 @@ func animate(delta: float, run_speed: float, vertical_speed := 0.0) -> void:
 	_sh_l.rotation.z = -0.12 - 0.16 * (1.0 - _wind)
 	_sh_l.rotation.z -= 0.56 * slide_weight
 	_sh_r.rotation.z += 0.47 * slide_weight
+	if pose == Pose.FALL:
+		_sh_l.rotation.z = -0.12 - fall[Falls.SPLAY]
+		_sh_r.rotation.z = 0.12 + fall[Falls.SPLAY]
+	elif _stagger > 0.0:
+		# Tips away from the blow, arms out for balance, and catches himself.
+		_stagger = maxf(_stagger - delta * 2.4, 0.0)
+		var tip := sin(_stagger * PI) * _stagger
+		_torso.rotation.z += _stagger_side * 0.75 * tip
+		_torso.rotation.y += _stagger_side * 0.5 * tip
+		_sh_l.rotation.z -= 1.5 * tip
+		_sh_r.rotation.z += 1.5 * tip
 	if _squash > 0.0:
 		_squash = maxf(_squash - delta * 6.0, 0.0)
 		var dip := sin(_squash * PI) * 0.062
@@ -652,13 +703,17 @@ func animate(delta: float, run_speed: float, vertical_speed := 0.0) -> void:
 	_rig.stream(_torso.transform, pitch, yaw, _wind, _look_t)
 	# Shut the lids over the iris, then ease them open. All four runners
 	# use the same expression timing in the shop and on the road.
+	var knocked_out: bool = pose == Pose.FALL and _fall_t >= float(Falls.KINDS[_fall_kind].out)
 	_blink_t -= delta
-	if _blink_t <= 0.0:
+	if knocked_out:
+		_face.set_shader_parameter("blink", minf((_fall_t - float(Falls.KINDS[_fall_kind].out)) * 9.0, 1.0))
+		_blink_t = -0.12 # opens again as soon as he's up
+	elif _blink_t <= 0.0:
 		_face.set_shader_parameter("blink", 1.0 - smoothstep(0.016, 0.085, absf(_blink_t + 0.085)))
 		if _blink_t < -0.17:
 			_blink_t = randf_range(2.2, 5.0)
 	var smile: float = _l("smile")
-	var want := smile if pose == Pose.IDLE else (0.92 if pose == Pose.JUMP else 0.1)
+	var want := smile if pose == Pose.IDLE else (0.92 if pose == Pose.JUMP or (pose == Pose.FALL and not knocked_out) else 0.1)
 	_smile_open = lerpf(_smile_open, want, 1.0 - exp(-10.0 * delta))
 	_face.set_shader_parameter("smile", _smile_open)
 	var glance := sin(_look_t * 0.65) if pose == Pose.IDLE else 0.0
@@ -666,6 +721,10 @@ func animate(delta: float, run_speed: float, vertical_speed := 0.0) -> void:
 	_look_t += delta
 	if pose == Pose.IDLE:
 		_head.rotation = Vector3(-0.06 + sin(_look_t * 0.7) * 0.05, sin(_look_t * 0.65) * 0.21 - 0.095, sin(_look_t * 0.6) * 0.05)
+	elif pose == Pose.FALL:
+		# Dazed: the head lolls once he's down.
+		var loll := 1.0 if knocked_out else 0.0
+		_head.rotation = Vector3(0.05, 0.22 * loll * sin(_look_t * 1.7), 0.16 * loll * sin(_look_t * 1.3))
 	else:
 		_head.rotation = Vector3(lerpf(0.08, 0.21, slide_weight), -_torso.rotation.y * 0.8, -0.09 * slide_weight)
 
@@ -719,9 +778,8 @@ func _target(delta: float, run_speed: float) -> PackedFloat32Array:
 				-1.32 + 0.035 * settle, -0.16 + 0.06 * settle])
 		_: # FALL
 			_fall_t += delta
-			return PackedFloat32Array([0.4, -0.3, 0.6, 0.9,
-				-2.8, -2.5, 0.2, 0.3,
-				maxf(0.25, 0.95 - _fall_t * 2.5), minf(_fall_t * 5.0, 1.45), 0.0, 0.0])
+			fall = Falls.sample(_fall_kind, _fall_t)
+			return fall.slice(0, 12)
 
 func _apply(p: PackedFloat32Array) -> void:
 	_hips = Vector2(p[0], p[1])
@@ -732,4 +790,7 @@ func _apply(p: PackedFloat32Array) -> void:
 	_el_r.rotation.x = p[7]
 	_body.position.y = p[8] * HIP_H / 0.95
 	_body.rotation = Vector3(p[9], 0.0, 0.0)
+	if pose == Pose.FALL:
+		_body.rotation.y = fall[Falls.YAW]
+		_body.rotation.z = fall[Falls.ROLL]
 	_torso.rotation = Vector3(p[10], p[11], 0.0)

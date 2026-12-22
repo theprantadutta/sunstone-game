@@ -358,5 +358,16 @@
  "Language": "Dil",
  "Language: %s": "Dil: %s",
  "Phone language": "Telefonun dili",
- "MAYA TEMPLE RUNNER": "MAYA TAPINAĞI KOŞUSU"
+ "MAYA TEMPLE RUNNER": "MAYA TAPINAĞI KOŞUSU",
+ "Loading ad…": "Reklam yükleniyor…",
+ "No ad right now": "Şu an reklam yok",
+ "Watch it all to get it": "Kazanmak için sonuna dek izle",
+ "Watch ad: +%d": "Reklam izle: +%d",
+ "Watch ad: double it": "Reklam izle: ikiye katla",
+ "On trial": "Denemede",
+ "Watch ad: try it a day": "Reklam izle: 1 gün dene",
+ "Yours for %d more hours": "%d saat daha senin",
+ "Watch ad: get one": "Reklam izle: bir tane al",
+ "Watch ad: rise again": "Reklam izle: yeniden kalk",
+ "Watch ad: double sun-drops": "Reklam izle: damlaları ikiye katla"
 }

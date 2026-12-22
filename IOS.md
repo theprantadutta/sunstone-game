@@ -6,6 +6,24 @@ Xcode. This is written for a coding agent (or a person) on that Mac. Read
 key files. Ask the owner before touching any external account (App Store
 Connect, Firebase, AdMob). Commit messages carry no co-author or AI lines.
 
+## 2.0.2 (build 15), code from 2026-12-22: check on a real iPhone
+
+Not built for iOS yet; the preset already says 2.0.2 (15), the same as Android. The
+What's New text is in `store/release-notes/2.0.2.txt`. Pull master, export as
+usual, and check:
+
+- **Startup.** Scripts load on another thread, AdMob loads after the title, and the
+  splash flight is shorter (`CLAUDE.md` -> Startup). Run a debug build from Xcode and
+  read the `[boot] ... at N ms` lines (cold launch, twice). Write the numbers here;
+  the owner finds launch slow on iPhones too.
+- **Ads after the late load.** The consent form and the first rewarded ad must still
+  come up. Watch one from the title button and one from Second wind, close one early
+  (no reward), and try with no network ("No ad right now").
+- **Deaths.** Nine different falls (`scripts/falls.gd`): pit, low wall, lintel, stela,
+  blades, stone jaguar, jaguar in the dark, second stumble, light out. The page that
+  opens after must not cover him.
+- **Trial looks** in the shop: on for a day, then back to what he wore.
+
 ## Visual update to check on iPhone
 
 - Export the iOS preset again. It carries the new winged sun from

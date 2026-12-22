@@ -28,6 +28,7 @@ const VOLUMES := {
 }
 
 var _streams := {}
+var _waiting := {} ## path → clip name, still loading in the background
 var _pool: Array[AudioStreamPlayer] = []
 var _music: AudioStreamPlayer
 var _sound_on := true
@@ -36,10 +37,6 @@ var _coin_pitch := 0
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	for clip in VOLUMES:
-		var path := "res://assets/audio/%s.wav" % clip
-		if ResourceLoader.exists(path):
-			_streams[clip] = load(path)
 	for i in 8:
 		var p := AudioStreamPlayer.new()
 		add_child(p)
@@ -47,10 +44,30 @@ func _ready() -> void:
 	_music = AudioStreamPlayer.new()
 	_music.volume_db = -11.0
 	add_child(_music)
-	var music_path := "res://assets/audio/music.wav"
-	if ResourceLoader.exists(music_path):
-		# Looping is set in music.wav.import (forward loop, whole file).
-		_music.stream = load(music_path)
+	# The clips (and 2 MB of music) load in the background: the title doesn't
+	# wait for them. A clip asked for before it's in just stays silent.
+	# The music loop is set in music.wav.import (forward loop, whole file).
+	for clip in VOLUMES.keys() + ["music"]:
+		var path := "res://assets/audio/%s.wav" % clip
+		if ResourceLoader.exists(path) and ResourceLoader.load_threaded_request(path) == OK:
+			_waiting[path] = clip
+
+func _process(_delta: float) -> void:
+	for path in _waiting.keys():
+		var status := ResourceLoader.load_threaded_get_status(path)
+		if status == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+			continue
+		var clip: String = _waiting[path]
+		_waiting.erase(path)
+		if status != ResourceLoader.THREAD_LOAD_LOADED:
+			continue
+		if clip == "music":
+			_music.stream = ResourceLoader.load_threaded_get(path)
+			play_music()
+		else:
+			_streams[clip] = ResourceLoader.load_threaded_get(path)
+	if _waiting.is_empty():
+		set_process(false)
 
 func apply_settings(save: SaveData) -> void:
 	_sound_on = save.sound

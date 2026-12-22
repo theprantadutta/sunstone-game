@@ -235,7 +235,7 @@
  "Regular": "Stammgast",
  "Devoted": "Treue Seele",
  "Ten thousand paces": "Zehntausend Schritte",
- "Treasury": "Schatzkammer",
+ "Treasury": "Schätze",
  "Finish a run.": "Beende einen Lauf.",
  "Reach the House of Bats.": "Erreiche das Haus der Fledermäuse.",
  "Carry the sun through a night.": "Trag die Sonne durch eine Nacht.",
@@ -358,5 +358,16 @@
  "Language": "Sprache",
  "Language: %s": "Sprache: %s",
  "Phone language": "Handysprache",
- "MAYA TEMPLE RUNNER": "LAUF DURCH DEN MAYA-TEMPEL"
+ "MAYA TEMPLE RUNNER": "LAUF DURCH DEN MAYA-TEMPEL",
+ "Loading ad…": "Werbung lädt…",
+ "No ad right now": "Gerade keine Werbung",
+ "Watch it all to get it": "Bis zum Ende ansehen",
+ "Watch ad: +%d": "Werbung ansehen: +%d",
+ "Watch ad: double it": "Werbung ansehen: verdoppeln",
+ "On trial": "Zur Probe",
+ "Watch ad: try it a day": "Werbung ansehen: 1 Tag testen",
+ "Yours for %d more hours": "Noch %d Stunden deins",
+ "Watch ad: get one": "Werbung ansehen: 1 gratis",
+ "Watch ad: rise again": "Werbung ansehen: aufstehen",
+ "Watch ad: double sun-drops": "Werbung ansehen: Tropfen verdoppeln"
 }

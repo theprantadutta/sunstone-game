@@ -358,5 +358,16 @@
  "Language": "Idioma",
  "Language: %s": "Idioma: %s",
  "Phone language": "Idioma del teléfono",
- "MAYA TEMPLE RUNNER": "CARRERA EN EL TEMPLO MAYA"
+ "MAYA TEMPLE RUNNER": "CARRERA EN EL TEMPLO MAYA",
+ "Loading ad…": "Cargando anuncio…",
+ "No ad right now": "No hay anuncios ahora",
+ "Watch it all to get it": "Míralo entero para ganarlo",
+ "Watch ad: +%d": "Ver anuncio: +%d",
+ "Watch ad: double it": "Ver anuncio: duplicar",
+ "On trial": "A prueba",
+ "Watch ad: try it a day": "Ver anuncio: pruébalo un día",
+ "Yours for %d more hours": "Tuyo por %d horas más",
+ "Watch ad: get one": "Ver anuncio: consigue uno",
+ "Watch ad: rise again": "Ver anuncio: levántate",
+ "Watch ad: double sun-drops": "Ver anuncio: duplica gotas de sol"
 }

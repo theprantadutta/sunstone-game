@@ -17,6 +17,8 @@ var _tex: Texture2D = load("res://assets/icon/splash.png")
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	if OS.is_debug_build():
+		print("[boot] first scene at %d ms" % Time.get_ticks_msec())
 	# Let the glyph reach the screen, then let the system splash go (it waits
 	# for this, see addons/sunstone_google_signin _patch_activity) and fade out
 	# over the same picture before the load blocks the main thread.
@@ -26,9 +28,20 @@ func _ready() -> void:
 		var system = JavaClassWrapper.wrap("java.lang.System")
 		if system:
 			system.setProperty("sunstone.splash", "1")
-	for i in 2:
-		await get_tree().process_frame
-	get_tree().change_scene_to_file("res://scenes/main.tscn")
+	# The game's scripts compile on another thread, so the picture keeps
+	# refreshing (iOS and Android both dislike a main thread that stalls).
+	const MAIN := "res://scenes/main.tscn"
+	var main: PackedScene
+	if ResourceLoader.load_threaded_request(MAIN) == OK:
+		while ResourceLoader.load_threaded_get_status(MAIN) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+			await get_tree().process_frame
+		main = ResourceLoader.load_threaded_get(MAIN)
+	if OS.is_debug_build():
+		print("[boot] scripts in at %d ms" % Time.get_ticks_msec())
+	if main:
+		get_tree().change_scene_to_packed(main)
+	else:
+		get_tree().change_scene_to_file(MAIN)
 
 ## Same as GameUI.Splash._start_side: the image's side at launch.
 func _side() -> float:

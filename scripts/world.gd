@@ -82,7 +82,10 @@ func _exit_tree() -> void:
 	for c in _chunks:
 		_join_bake(c)
 
-func reset(run_seed: int) -> void:
+## Deals and bakes a new road. [whole] waits for all of it; otherwise the bakes
+## go on in the background: finish_near() waits for what the title shows, and
+## poll() joins the rest over the next frames.
+func reset(run_seed: int, whole := true) -> void:
 	for c in _chunks:
 		_free(c)
 	_chunks.clear()
@@ -99,8 +102,17 @@ func reset(run_seed: int) -> void:
 	if _coin_mesh == null:
 		_coin_mesh = Models.coin_mesh()
 	ensure(0.0)
+	if whole:
+		for c in _chunks:
+			_finish(c)
+
+## Waits for the chunks that start before [s].
+func finish_near(s: float) -> void:
 	for c in _chunks:
-		_finish(c)
+		if c.s0 < s:
+			_finish(c)
+			while c.node and not c.baked.is_empty():
+				_attach_part(c)
 
 # ---------------------------------------------------------------- shape ---
 
@@ -139,10 +151,14 @@ func u_of(x: float, z: float) -> float:
 
 ## True where the road has fallen away under ([x], [z]).
 func in_pit(x: float, z: float) -> bool:
+	return not pit_at(x, z).is_empty()
+
+## The hole under ([x], [z]): {s0, s1, c0, c1}, or {}.
+func pit_at(x: float, z: float) -> Dictionary:
 	var s := -z
 	var c := chunk_at(s)
 	if c == null or c.pits.is_empty():
-		return false
+		return {}
 	var u := u_of(x, z)
 	var w := width(s)
 	for p in c.pits:
@@ -152,8 +168,8 @@ func in_pit(x: float, z: float) -> bool:
 		var u0: float = (float(p.c0) / COLS - 0.5) * w + 0.25
 		var u1: float = (float(p.c1 + 1) / COLS - 0.5) * w - 0.25
 		if u > u0 and u < u1:
-			return true
-	return false
+			return p
+	return {}
 
 ## What stands in [lane] within [margin] metres of [s] — {kind, s} of a
 ## danger (a lintel stands in every lane) or of a hole ("pit"), or {} when the
@@ -851,6 +867,10 @@ func spin(delta: float, camera_z: float) -> void:
 		if in_view:
 			_spin(c)
 
+## Where he lies after a fall: sun-drops between him and the camera stay out of
+## the picture (they aren't taken). INF: nowhere.
+var clear_s := INF
+
 func _spin(c: Chunk) -> void:
 	if c.drop_mm == null:
 		return
@@ -863,4 +883,7 @@ func _spin(c: Chunk) -> void:
 				d.hidden = true
 		else:
 			pos.y += sin(_coin_angle * 2.0 + d.s) * 0.08
-			c.drop_mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, 0.88 * sin(_coin_angle + d.s * 0.55)), pos))
+			var basis := Basis(Vector3.UP, 0.88 * sin(_coin_angle + d.s * 0.55))
+			if d.s > clear_s - 6.5 and d.s < clear_s + 1.5:
+				basis = Basis().scaled(Vector3.ZERO)
+			c.drop_mm.set_instance_transform(i, Transform3D(basis, pos))

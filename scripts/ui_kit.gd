@@ -367,6 +367,10 @@ class GlyphButton:
 				_layout()
 	var kind := Kind.PRIMARY
 	var font_size := 34
+	## This button plays an ad: a little screen with a play mark says so, beside
+	## words that say so too.
+	var plays_ad := false
+	const AD_MARK := 58.0 ## the room the screen takes at the left
 	var _down := false
 	var _label: Label
 	const DEPTH := 8.0
@@ -405,19 +409,42 @@ class GlyphButton:
 		queue_redraw()
 
 	func _layout() -> void:
-		_label.position = Vector2(0, (DEPTH - 2.0 if _down else 0.0) - 2.0)
+		var left := AD_MARK if plays_ad else 0.0
+		_label.position = Vector2(left, (DEPTH - 2.0 if _down else 0.0) - 2.0)
 		# Translations run longer than the English the button was sized for:
 		# shrink the text (not the button) until it fits inside the cartouche.
 		_label.label_settings.font_size = font_size
-		UiKit.fit(_label, size.x - 26.0, 14)
-		_label.size = Vector2(size.x, size.y - DEPTH)
+		_label.autowrap_mode = TextServer.AUTOWRAP_OFF
+		UiKit.fit(_label, size.x - left - (34.0 if plays_ad else 26.0), 14)
+		if plays_ad and _label.label_settings.font_size < 19 and size.y >= 66.0:
+			# "Watch ad:" on one line and what it's for on the next, at a size you can read.
+			_label.label_settings.font_size = 19
+			_label.label_settings.line_spacing = -5.0
+			_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_label.size = Vector2(size.x - left - (12.0 if plays_ad else 0.0), size.y - DEPTH)
 
 	func _draw() -> void:
+		_draw_face()
+		if plays_ad:
+			_draw_screen()
+
+	func _draw_screen() -> void:
+		var color := UiKit.IVORY if kind == Kind.PRIMARY else UiKit.INK
+		var c := Vector2(42, (size.y - DEPTH) / 2.0 + (DEPTH - 2.0 if _down else 0.0))
+		var frame := StyleBoxFlat.new()
+		frame.bg_color = Color.TRANSPARENT
+		frame.border_color = color
+		frame.set_border_width_all(3)
+		frame.set_corner_radius_all(6)
+		draw_style_box(frame, Rect2(c - Vector2(20, 15), Vector2(40, 30)))
+		draw_colored_polygon(PackedVector2Array([c + Vector2(-5, -7), c + Vector2(8, 0), c + Vector2(-5, 7)]), color)
+
+	func _draw_face() -> void:
 		var h := size.y - DEPTH
 		if kind == Kind.PRIMARY:
 			var r := Rect2(0, DEPTH - 2.0 if _down else 0.0, size.x, h)
 			UiKit.enamel(self, r, Color("#EA8656"), Color("#BF4440"), 2.0 if _down else DEPTH)
-			if size.x >= 300 and _label.get_minimum_size().x < size.x - 146:
+			if size.x >= 300 and not plays_ad and _label.get_minimum_size().x < size.x - 146:
 				for side in [-1.0, 1.0]:
 					var c := r.get_center() + Vector2(side * (size.x / 2.0 - 42.0), 0)
 					for k in 2:
@@ -436,7 +463,7 @@ class GlyphButton:
 		UiKit.draw_ink(self, inner, UiKit.CINNABAR, 2.0)
 		# Affixes: the small dotted marks scribes set beside a main sign.
 		var dot := UiKit.CINNABAR
-		if face_rect.size.x < 260.0: # no room beside the label on narrow buttons
+		if face_rect.size.x < 260.0 or plays_ad: # no room beside the label on narrow buttons
 			return
 		for side in [-1.0, 1.0]:
 			var x: float = face_rect.get_center().x + side * (face_rect.size.x / 2.0 - 26.0)

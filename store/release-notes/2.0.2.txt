@@ -1,0 +1,72 @@
+<en-US>
+• The game opens faster
+• New falls for every way a run can end, from pits to pouncing jaguars
+• More rewards for watching an ad: free sun-drops, boosts, and a day's trial of any look
+• Fixes and polish
+</en-US>
+<hi-IN>
+• गेम अब जल्दी खुलता है
+• दौड़ खत्म होने के हर तरीके के लिए नया एनिमेशन, गड्ढों से लेकर झपटते जगुआर तक
+• विज्ञापन देखने पर ज़्यादा इनाम: मुफ़्त सूर्य-बूँदें, बूस्ट और किसी भी लुक का एक दिन का ट्रायल
+• सुधार और निखार
+</hi-IN>
+<bn-BD>
+• গেম এখন আরও দ্রুত খোলে
+• দৌড় শেষ হওয়ার প্রতিটি ধরনের জন্য নতুন অ্যানিমেশন, গর্ত থেকে ঝাঁপিয়ে পড়া জাগুয়ার পর্যন্ত
+• বিজ্ঞাপন দেখলে আরও পুরস্কার: ফ্রি সূর্য-বিন্দু, বুস্ট আর যেকোনো লুক এক দিন পরে দেখা
+• ত্রুটি সংশোধন ও উন্নতি
+</bn-BD>
+<ar>
+• اللعبة تفتح أسرع
+• حركات سقوط جديدة لكل نهاية، من الحفر إلى انقضاض الجاغوار
+• مكافآت أكثر عند مشاهدة إعلان: قطرات شمس مجانية وتعزيزات وتجربة أي مظهر ليوم
+• إصلاحات وتحسينات
+</ar>
+<pt-BR>
+• O jogo abre mais rápido
+• Novas quedas para cada fim de corrida, dos buracos aos botes dos jaguares
+• Mais recompensas por ver anúncios: gotas de sol grátis, boosts e um dia de teste de qualquer visual
+• Correções e melhorias
+</pt-BR>
+<id>
+• Game terbuka lebih cepat
+• Animasi jatuh baru untuk setiap akhir lari, dari lubang sampai terkaman jaguar
+• Lebih banyak hadiah dari menonton iklan: tetes surya gratis, boost, dan coba tampilan apa pun sehari
+• Perbaikan dan penyempurnaan
+</id>
+<es-419>
+• El juego abre más rápido
+• Nuevas caídas para cada final de carrera, desde fosos hasta jaguares al acecho
+• Más recompensas por ver anuncios: gotas de sol gratis, potenciadores y un día de prueba de cualquier look
+• Correcciones y mejoras
+</es-419>
+<tr-TR>
+• Oyun daha hızlı açılıyor
+• Çukurlardan atılan jaguarlara, koşunun her bitişi için yeni düşüşler
+• Reklam izleyene daha çok ödül: ücretsiz güneş damlaları, güçlendirmeler ve her görünümü bir gün deneme
+• Düzeltmeler ve iyileştirmeler
+</tr-TR>
+<ru-RU>
+• Игра запускается быстрее
+• Новые падения для каждого конца забега: от ям до прыжка ягуара
+• Больше наград за просмотр рекламы: капли солнца, усиления и любой облик на день
+• Исправления и улучшения
+</ru-RU>
+<de-DE>
+• Das Spiel startet schneller
+• Neue Stürze für jedes Ende eines Laufs, von Gruben bis zu springenden Jaguaren
+• Mehr Belohnungen fürs Ansehen von Werbung: Sonnentropfen, Boosts und jeder Look für einen Tag
+• Fehlerbehebungen und Feinschliff
+</de-DE>
+<it-IT>
+• Il gioco si apre più in fretta
+• Nuove cadute per ogni fine corsa, dalle fosse ai balzi dei giaguari
+• Più premi guardando un annuncio: gocce di sole gratis, boost e qualsiasi look in prova per un giorno
+• Correzioni e rifiniture
+</it-IT>
+<vi>
+• Game mở nhanh hơn
+• Hoạt ảnh ngã mới cho mọi cách kết thúc, từ hố sâu đến báo đốm vồ
+• Thêm phần thưởng khi xem quảng cáo: giọt nắng miễn phí, boost và dùng thử mọi trang phục một ngày
+• Sửa lỗi và cải thiện
+</vi>

@@ -76,6 +76,11 @@ var saver := false ## battery saver: lighter 3D
 var push_on := false ## notifications wanted (Push; the server hears it)
 var push_asked := false ## the game has asked once (after the second run)
 var push_denied := false ## Android said no: the switch opens the phone's settings
+## Rewarded ads that have a daily limit: {"day": local day, placement: watched}.
+var ad_uses := {}
+## A look lent for a day for watching an ad: {shelf, id, before, until (unix)}.
+## This phone only: looks and trials never come from the cloud.
+var trial := {}
 var lang := "" ## the game's language ("" follows the phone; else a locale: hi, pt, ...)
 
 const BACKUP := "user://save.json.bak"
@@ -151,6 +156,10 @@ func _apply(d: Dictionary) -> void:
 	push_asked = bool(d.get("push_asked", false))
 	push_denied = bool(d.get("push_denied", false))
 	lang = str(d.get("lang", ""))
+	var au: Variant = d.get("ad_uses", {})
+	ad_uses = au if au is Dictionary else {}
+	var tl: Variant = d.get("trial", {})
+	trial = tl if tl is Dictionary else {}
 
 func to_dict() -> Dictionary:
 	return {
@@ -167,6 +176,7 @@ func to_dict() -> Dictionary:
 		"review_asks": review_asks, "review_last": review_last,
 		"music": music, "sound": sound, "vibration": vibration, "swipe": swipe, "saver": saver,
 		"push_on": push_on, "push_asked": push_asked, "push_denied": push_denied, "lang": lang,
+		"ad_uses": ad_uses, "trial": trial,
 	}
 
 ## Folds another copy of the save (the cloud's) into this one, so progress
@@ -244,6 +254,64 @@ func save_to_disk() -> void:
 	if not _read(PATH).is_empty():
 		DirAccess.copy_absolute(ProjectSettings.globalize_path(PATH), ProjectSettings.globalize_path(BACKUP))
 	DirAccess.rename_absolute(ProjectSettings.globalize_path(tmp), ProjectSettings.globalize_path(PATH))
+
+## How many more times today the ad [placement] pays, of [limit].
+func ads_left(placement: String, limit: int, today: String) -> int:
+	return limit if ad_uses.get("day", "") != today else maxi(limit - int(ad_uses.get(placement, 0)), 0)
+
+func count_ad(placement: String, today: String) -> void:
+	if ad_uses.get("day", "") != today:
+		ad_uses = {"day": today}
+	ad_uses[placement] = int(ad_uses.get(placement, 0)) + 1
+
+const TRIAL_SECONDS := 86400
+
+func _wear(shelf: String, id: String) -> void:
+	match shelf:
+		"Runners": character = id
+		"Outfits": garb = id
+		"Hats": hat = id
+		"Stones": hue = id
+
+func worn(shelf: String) -> String:
+	match shelf:
+		"Runners": return character
+		"Outfits": return garb
+		"Hats": return hat
+		_: return hue
+
+## Lends [id] for a day and puts it on. One at a time: an earlier one ends.
+func start_trial(shelf: String, id: String) -> void:
+	end_trial()
+	trial = {"shelf": shelf, "id": id, "before": worn(shelf), "until": int(Time.get_unix_time_from_system()) + TRIAL_SECONDS}
+	_wear(shelf, id)
+
+## Seconds left of the trial of [id]; 0 when it isn't lent. (A clock set back
+## doesn't stretch it past a day.)
+func trial_left(id: String) -> int:
+	if trial.get("id", "") != id:
+		return 0
+	var left := int(trial.until) - int(Time.get_unix_time_from_system())
+	return left if left <= TRIAL_SECONDS else 0
+
+## Takes the lent look back, unless it's been bought since.
+func end_trial() -> void:
+	if trial.is_empty():
+		return
+	var t := trial
+	trial = {}
+	if worn(t.shelf) == t.id and not owns(t.id):
+		_wear(t.shelf, t.before if _keeps(t.shelf, t.before) else _plain(t.shelf))
+
+## Call when the title shows: true when a trial just ran out.
+func check_trial() -> bool:
+	if trial.is_empty() or trial_left(str(trial.id)) > 0:
+		return false
+	end_trial()
+	return true
+
+static func _plain(shelf: String) -> String:
+	return {"Hats": "own", "Stones": "sun"}.get(shelf, "explorer")
 
 ## Back to a brand-new save (after deleting the account). Settings stay.
 func reset_all() -> void:
@@ -354,7 +422,7 @@ func set_pass(on: bool) -> bool:
 func _keeps(shelf: String, id: String) -> bool:
 	for item in Shop.shelf(shelf, self):
 		if item.id == id:
-			return Shop.drops_price(item) == 0 or owns(id)
+			return Shop.drops_price(item) == 0 or owns(id) or trial_left(id) > 0
 	return false
 
 ## Adds what the server says this player owns for good (never removes; the
@@ -409,6 +477,10 @@ func buy_boost(id: String, cost: int) -> bool:
 	bank -= cost
 	boosts_bought[id] = int(boosts_bought.get(id, 0)) + 1
 	return true
+
+## A boost given (an ad watched): held without spending.
+func give_boost(id: String) -> void:
+	boosts_bought[id] = int(boosts_bought.get(id, 0)) + 1
 
 ## Uses one boost; false when none are held.
 func use_boost(id: String) -> bool:

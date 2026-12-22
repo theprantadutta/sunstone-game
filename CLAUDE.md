@@ -53,6 +53,8 @@ scripts/
   save_data.gd          versioned JSON save (+ .bak fallback)
   maya_calendar.gd      tzolk'in day names, UTC/local day keys, daily seeds
   glyphs.gd             the 24 glyphs (achievements), earned by nights/moves
+  falls.gd              how each run ends: one keyframed fall per cause of death
+  ads.gd / ads_admob.gd ad rules and rewards / the AdMob plugin half (loaded late)
   market.gd             charms, stone hues, Second wind cost
   shop.gd               the shop catalog: outfits, hats, boosts, treasury,
                         prices (sun-drops or a store product); Shop.dress()
@@ -189,6 +191,26 @@ tools/make_paper.py     the tileable codex bark-paper texture (UI)
   lessons take over), tracked as `first_run_auto`. Any touch on the title before
   then cancels it. Since 1.4.1: Nov 2026 analytics showed first opens stopping at
   the title.
+- **Startup** (Dec 2026): `boot.gd` loads `main.tscn` on another thread; the
+  title waits only for the road behind him (`world.finish_near`) and the full-detail
+  runner. Sounds load in the background, letters warm up one size a frame after the
+  splash, and `_warm_up()` does the rest (chase meshes, jaguar, bat, store, push,
+  review). Keep it so: **nothing loaded at launch may name an AdMob plugin class**
+  (only `ads_admob.gd` does; it was a large share of script loading). Debug builds log
+  `[boot] <step> at <ms>`. Icon tap to title, measured from screen recordings (debug
+  builds, Dec 22 2026): Tab A9 5.0 s -> 3.7 s, A24 5.3 s -> 3.8 s. About 2 s of what's
+  left is Android and Godot starting, before our first scene. iPhone not measured.
+- **Deaths** (`falls.gd`, `game.gd` "falls"): each cause has its own fall (trip,
+  stela, lintel, blades, statue, pounce, pack, dark, pit): keys for the body, metres
+  along and up, squash, plus knocks (sound, dust), when his eyes shut and the
+  camera's place. A new cause needs an entry in `Falls.BY_CAUSE`. `_end_fall()` and
+  `runner.stand()` put everything back. `dev/check_motion.gd` plays them all.
+- **Watch ads** (`GameUI._ad_button`): every ad the player chooses goes through it. It
+  always says "Watch ad" with a screen icon, shows loading / none, and pays only for
+  an ad watched to the end. Placements: `second_wind`, `double_drops` (results),
+  `free_drops` (60 sun-drops; title, shop, results; 5 a day), `free_boost` (shop; 3 a
+  day), `trial` (any look for a day, `save.trial`, this phone only),
+  `double_offering`, `double_glyph`.
 - **Second wind**: once per run — rise past what ended it, nearby jaguars gone,
   light ≥ 0.6, 1.5 s shield.
 ## The look
@@ -402,6 +424,8 @@ No Flutter anywhere — the game is pure Godot, so FlutterFire doesn't apply.
 - Between runs (paced) the game offers a **rewarded interstitial** behind an intro
   page with the reward, a countdown and "No thanks" (AdMob policy), or falls back
   to a plain interstitial. `files/dev_ads_eager` skips the pacing for testing.
+  `files/dev_ads` turns the test ads on when the dev API isn't running;
+  `files/dev_death` (a cause, as in `Falls.BY_CAUSE`) ends every run 25 m in that way.
 
 ## iOS
 
@@ -423,6 +447,10 @@ shelf is hidden on iOS (`GameUI.market_tabs`). iOS store art: `store/appstore/`.
 
 ## Release
 
+- **2.0.2 (build 15 on both)**: faster startup, nine deaths, more "Watch ad" offers.
+  Android AAB built 2026-12-22 for the owner to upload (release notes in all 12
+  languages: `store/release-notes/2.0.2.txt`). Android skipped 2.0.1. The iOS preset
+  is bumped too; the IPA still has to be built on the Mac (`IOS.md`).
 - **2.0.1 (build 14 on both)**: the winged-sun Android notification icon
   (`tools/make_notification_icon.py`). iOS 2.0.1 (14) IPA built on the Mac on
   2026-12-17 and sent to App Review that day. The Android AAB is still to be built on Windows.

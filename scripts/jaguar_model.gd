@@ -177,6 +177,7 @@ func _part(parent: Node3D, build: Callable) -> void:
 ## Compress at the curb before springing. Reset the entire stance on
 ## reuse, including the leg rotations left by the previous gallop.
 func crouch(t: float) -> void:
+	_head.rotation.y = 0.0
 	var load_amount := smoothstep(0.0, 0.8, t)
 	_body.position.y = 0.72 - 0.135 * load_amount
 	_body.rotation.x = -0.14 * load_amount
@@ -185,6 +186,22 @@ func crouch(t: float) -> void:
 	_tail_tip.rotation.x = -0.64 * load_amount
 	for i in 4:
 		_legs[i].rotation.x = (0.56 if i < 2 else -0.36) * load_amount
+
+## The leap that ends a run: [t] 0..1 through the air, front paws reaching,
+## then (t ≥ 1) standing over him, head low, tail lashing.
+func pounce(t: float, time: float) -> void:
+	var air := sin(PI * clampf(t, 0.0, 1.0))
+	var over := smoothstep(0.8, 1.3, t)
+	_body.position.y = 0.72 - 0.06 * over + 0.015 * sin(time * 5.0) * over
+	_body.rotation.x = 0.42 * air * (1.0 - over) - 0.1 * over
+	_head.rotation.x = -0.15 * air - (0.42 + 0.06 * sin(time * 3.1)) * over
+	_head.rotation.y = 0.12 * sin(time * 2.3) * over
+	_legs[0].rotation.x = 1.25 * air + 0.24 * over
+	_legs[1].rotation.x = 1.05 * air + 0.1 * over
+	_legs[2].rotation.x = -1.1 * air - 0.12 * over
+	_legs[3].rotation.x = -0.95 * air - 0.2 * over
+	_tail.rotation.y = sin(time * 7.0) * 0.5
+	_tail_tip.rotation.x = sin(time * 7.0 + 1.0) * 0.4
 
 ## Gallop: front and back legs move in pairs, the spine rocks, the tail lashes.
 func animate(delta: float, speed: float) -> void:
@@ -198,6 +215,6 @@ func animate(delta: float, speed: float) -> void:
 	_legs[3].rotation.x = -s * 0.7
 	_body.rotation.x = s * 0.1
 	_body.position.y = 0.72 + absf(s) * 0.16
-	_head.rotation.x = -s * 0.12
+	_head.rotation = Vector3(-s * 0.12, 0.0, 0.0)
 	_tail.rotation.y = sin(_phase * 0.5) * 0.45
 	_tail_tip.rotation.x = sin(_phase * 0.5 + 1.0) * 0.4

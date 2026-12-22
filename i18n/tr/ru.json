@@ -358,5 +358,16 @@
  "Language": "Язык",
  "Language: %s": "Язык: %s",
  "Phone language": "Язык телефона",
- "MAYA TEMPLE RUNNER": "ЗАБЕГ В ХРАМЕ МАЙЯ"
+ "MAYA TEMPLE RUNNER": "ЗАБЕГ В ХРАМЕ МАЙЯ",
+ "Loading ad…": "Загрузка рекламы…",
+ "No ad right now": "Сейчас рекламы нет",
+ "Watch it all to get it": "Досмотри до конца",
+ "Watch ad: +%d": "Смотри рекламу: +%d",
+ "Watch ad: double it": "Смотри рекламу: удвоить",
+ "On trial": "На пробу",
+ "Watch ad: try it a day": "Смотри рекламу: взять на день",
+ "Yours for %d more hours": "Твоё ещё %d ч",
+ "Watch ad: get one": "Смотри рекламу: получить 1",
+ "Watch ad: rise again": "Смотри рекламу: встать снова",
+ "Watch ad: double sun-drops": "Смотри рекламу: удвоить капли солнца"
 }

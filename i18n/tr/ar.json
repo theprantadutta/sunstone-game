@@ -358,5 +358,16 @@
  "Language": "اللغة",
  "Language: %s": "اللغة: %s",
  "Phone language": "لغة الهاتف",
- "MAYA TEMPLE RUNNER": "سباق معبد المايا"
+ "MAYA TEMPLE RUNNER": "سباق معبد المايا",
+ "Loading ad…": "جارٍ تحميل الإعلان…",
+ "No ad right now": "لا يوجد إعلان الآن",
+ "Watch it all to get it": "شاهده كاملًا لتحصل عليها",
+ "Watch ad: +%d": "شاهد إعلانًا: +%d",
+ "Watch ad: double it": "شاهد إعلانًا: ضاعفها",
+ "On trial": "تجربة",
+ "Watch ad: try it a day": "شاهد إعلانًا: جرّبه يومًا",
+ "Yours for %d more hours": "لك لمدة %d ساعة أخرى",
+ "Watch ad: get one": "شاهد إعلانًا: خذ واحدًا",
+ "Watch ad: rise again": "شاهد إعلانًا: انهض مجددًا",
+ "Watch ad: double sun-drops": "شاهد إعلانًا: ضاعف قطرات الشمس"
 }

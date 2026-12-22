@@ -382,6 +382,62 @@ class TestRun:
 		bat.free()
 		return ok
 
+	## Plays each way a run can end, from the blow to the page and a second
+	## wind: always in the picture, never through the road, all put back after.
+	func check_falls(hz: int) -> bool:
+		var dt := 1.0 / hz
+		for cause in Falls.BY_CAUSE:
+			var kind: String = Falls.BY_CAUSE[cause]
+			_go_title()
+			_start_run()
+			_intro_t = 1.0
+			runner.use_chase(true)
+			s = 60.0
+			_lane = 1 if kind in ["stela", "pack"] else 0
+			_u = World.lane_u(_lane)
+			x = world.point(s, _u).x
+			world.ensure(s)
+			speed = 12.0
+			_update_camera(-1.0)
+			var caught: bool = kind in ["pounce", "pack", "dark"]
+			_pack_caught = kind in ["pack", "dark"]
+			_pack = PACK_NEAR
+			if kind == "pounce":
+				_add_jaguar(world.point(s + 0.7, _u))
+			if kind == "pit":
+				world.chunk_at(s).pits.append({"s0": s - 0.3, "s1": s + 1.7, "c0": 0, "c1": 5})
+			_invincible = false
+			_second_wind_used = false
+			save.earned = save.spent + 1000 # enough to be offered a second wind
+			_blow_s = s + 0.1
+			_die(cause, kind == "pit", caught)
+			var frames := 0
+			while state == State.DYING:
+				_process(dt)
+				frames += 1
+				var hip := runner._body.global_position
+				var screen := get_viewport().get_visible_rect().size
+				var at := camera.unproject_position(hip) / screen
+				if frames > hz * 3 or not hip.is_finite() or at.x < 0.08 or at.x > 0.92 or at.y < 0.05 or at.y > 0.95:
+					push_error("%s: lost him at %.2f s, screen %s" % [kind, _death_t, at])
+					return false
+				var floor_y := World.FLOOR_Y if kind == "pit" else 0.0
+				if hip.y < floor_y + 0.12 or runner.head_global().y < floor_y + 0.05:
+					push_error("%s: through the road at %.2f s (hip %.2f, head %.2f)" % [kind, _death_t, hip.y, runner.head_global().y])
+					return false
+			if state != State.OFFER:
+				return false
+			_second_wind(true) # by ad: the paid way writes the save
+			_process(dt)
+			var ok := state == State.RUNNING and runner.pose == RunnerModel.Pose.RUN and runner.fall.is_empty()
+			ok = ok and runner.scale.is_equal_approx(Vector3.ONE * 1.2) and absf(runner._body.rotation.x) < 0.01
+			ok = ok and not (_dizzy and _dizzy.visible) and not world.in_pit(x, -s) and on_screen()
+			_invincible = true
+			if not ok:
+				push_error("%s: second wind left something behind" % kind)
+				return false
+		return true
+
 	func check_bends() -> bool:
 		for lane in [-1, 0, 1]:
 			for i in range(20, 3200):
@@ -442,6 +498,12 @@ func _check() -> void:
 			quit(1)
 			return
 		await process_frame
+	for hz in [30, 60, 120]:
+		if not game.check_falls(hz):
+			push_error("A fall failed at %d Hz" % hz)
+			quit(1)
+			return
+	print("All %d ways to fall passed at 30/60/120 Hz" % Falls.KINDS.size())
 	if not game.check_bends():
 		quit(1)
 		return

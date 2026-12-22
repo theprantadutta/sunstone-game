@@ -175,6 +175,10 @@ var _dev_noflare := FileAccess.file_exists("user://dev_noflare")
 ## Dev: `files/dev_untaught` — every hint shows again, as for a new player.
 var _dev_untaught := FileAccess.file_exists("user://dev_untaught")
 ## Dev: `files/dev_pack` — the pack runs at his heels the whole run.
+## `files/dev_ads`: Google's test ads without the server; `files/dev_death`: a cause
+## of death to play 25 m into every run (debug builds).
+var _dev_ads := OS.is_debug_build() and FileAccess.file_exists("user://dev_ads")
+var _dev_death := FileAccess.get_file_as_string("user://dev_death").strip_edges() if OS.is_debug_build() and FileAccess.file_exists("user://dev_death") else ""
 var _dev_pack := FileAccess.file_exists("user://dev_pack")
 ## Dev: `files/dev_start` holding metres starts every run that far along.
 var _dev_start := FileAccess.get_file_as_string("user://dev_start").to_float() if FileAccess.file_exists("user://dev_start") else 0.0
@@ -224,6 +228,13 @@ func _ready() -> void:
 	# Dev: files/dev_lang (e.g. "hi") shows the game in that language, for screenshots.
 	if OS.is_debug_build() and FileAccess.file_exists("user://dev_lang"):
 		GameUI.apply_language(FileAccess.get_file_as_string("user://dev_lang").strip_edges())
+	# The road first: it bakes on the worker threads while the rest is built.
+	Themes.choose_event("")
+	world = World.new()
+	add_child(world)
+	world.chunk_added.connect(_on_chunk)
+	world.reset(randi(), false)
+	_road_dealt = true
 	online = Online.new()
 	add_child(online)
 	online.firebase = Firebase.new()
@@ -232,13 +243,10 @@ func _ready() -> void:
 	add_child(ads)
 	store = Store.new()
 	add_child(store)
-	review = InappReview.new()
-	add_child(review)
-	review.review_info_generated.connect(func(): review.launch_review_flow())
 	updates = AppUpdates.new()
 	add_child(updates)
 	online.config_loaded.connect(func(c: Dictionary):
-		ads.configure(c.get("adsEnabled", false), int(c.get("interstitialEveryRuns", 4)), save.has_entitlement("no_ads"))
+		ads.configure(c.get("adsEnabled", false) or _dev_ads, int(c.get("interstitialEveryRuns", 4)), save.has_entitlement("no_ads"))
 		updates.set_min_build(int(c.get("minBuild", 0)))
 		# The server may switch a seasonal event on or off.
 		var before := Themes.event_id()
@@ -246,25 +254,15 @@ func _ready() -> void:
 		if Themes.event_id() != before and state == State.TITLE:
 			_spawn_runner()
 			_go_title())
-	Themes.choose_event("")
+	if _dev_ads: # without waiting for the server
+		get_tree().create_timer(2.5).timeout.connect(func(): ads.configure(true, 4, false))
+	_boot_lap("services")
 	_make_environment()
-	world = World.new()
-	add_child(world)
-	world.chunk_added.connect(_on_chunk)
 	_make_halo()
 	_make_motes()
+	_boot_lap("sky and particles")
 	_spawn_runner()
-	# Populate the shared meshes while the splash is still up. A first
-	# encounter should never compile the whole animal on a gameplay frame.
-	var sentinel := JaguarModel.new()
-	sentinel.scale = Vector3.ONE * 1.15
-	add_child(sentinel)
-	sentinel.set_distant(true)
-	sentinel.frozen = true
-	_drop_jaguar(sentinel)
-	var bat := BatModel.new()
-	add_child(bat)
-	bat.queue_free()
+	_boot_lap("runner")
 	camera = Camera3D.new()
 	camera.keep_aspect = Camera3D.KEEP_WIDTH
 	camera.fov = 52.0
@@ -305,7 +303,6 @@ func _ready() -> void:
 	ui.setup(save, online, ads, store)
 	push = Push.new()
 	add_child(push)
-	push.setup(online, save)
 	ui.push = push
 	push.changed.connect(func():
 		# The Settings page shows the switch: redraw it with the answer.
@@ -314,7 +311,7 @@ func _ready() -> void:
 	updates.downloaded.connect(ui.show_update_ready)
 	ui.update_pressed.connect(updates.restart_into_update)
 	ui.set_flare_cost(FLARE_COST + 0.03)
-	store.setup(online, save)
+	_boot_lap("UI")
 	store.products_changed.connect(func():
 		ads.no_ads = save.has_entitlement("no_ads"))
 	# Signed in to another account (or linked one): what it owns, its looks.
@@ -345,6 +342,7 @@ func _ready() -> void:
 	if not FileAccess.file_exists("user://perf_hz"):
 		_lock_refresh()
 	_go_title()
+	_boot_lap("title")
 	_launch()
 	if _shots:
 		_run_shots()
@@ -358,13 +356,15 @@ func _ready() -> void:
 ## The splash flies into the title; a brand-new player (no run yet) then goes
 ## straight into their first run, where the lessons teach each swipe. Most
 ## first launches used to stop at the title without pressing Run.
-const FIRST_RUN_BEAT := 1.2 ## seconds on the title first, to see the wordmark
+const FIRST_RUN_BEAT := 0.7 ## seconds on the title first, to see the wordmark
 var _first_run_armed := false ## a touch on the title before the beat cancels it
 
 func _launch() -> void:
 	var first := save.runs == 0 and not (_shots or _video or _tour or _autopilot)
 	_first_run_armed = first
 	await ui.play_splash()
+	_boot_lap("ready to play")
+	_warm_up()
 	if not first:
 		return
 	await _wait(FIRST_RUN_BEAT)
@@ -374,17 +374,58 @@ func _launch() -> void:
 		_start_run()
 	_first_run_armed = false
 
+## Debug builds log where the launch goes ("[boot] ..." in logcat).
+func _boot_lap(what: String) -> void:
+	if OS.is_debug_build():
+		print("[boot] %s at %d ms" % [what, Time.get_ticks_msec()])
+
+## Everything the title itself doesn't need, a piece a frame once it's up: the
+## first encounter must never build a whole animal on a gameplay frame.
+func _warm_up() -> void:
+	var frame := get_tree().process_frame
+	while runner.build_chase_part():
+		await frame
+	var sentinel := JaguarModel.new()
+	sentinel.scale = Vector3.ONE * 1.15
+	add_child(sentinel)
+	sentinel.frozen = true
+	_drop_jaguar(sentinel)
+	await frame
+	sentinel.set_distant(true)
+	await frame
+	var bat := BatModel.new()
+	add_child(bat)
+	bat.queue_free()
+	await frame
+	store.setup(online, save)
+	await frame
+	push.setup(online, save)
+	await frame
+	review = InappReview.new()
+	add_child(review)
+	review.review_info_generated.connect(func(): review.launch_review_flow())
+	_boot_lap("warm")
+
 # ------------------------------------------------------------- states ---
 
-func _reset_run() -> void:
+var _road_dealt := false ## _ready has already started the first road
+
+## [whole] false (the title) waits only for the road behind him, which is all
+## that camera sees; the rest joins over the next frames.
+func _reset_run(whole := true) -> void:
 	for j in _jags:
 		_drop_jaguar(j.node)
 	_jags.clear()
-	_jag_queue.clear()
+	if not _road_dealt:
+		_jag_queue.clear()
 	for b in _bats:
 		b.node.queue_free()
 	_bats.clear()
-	world.reset(MayaCalendar.seed_for(daily_key) if daily_key != "" else (_tour_seed if _tour_seed != 0 else randi()))
+	if not _road_dealt:
+		world.reset(MayaCalendar.seed_for(daily_key) if daily_key != "" else (_tour_seed if _tour_seed != 0 else randi()), whole)
+	_road_dealt = false
+	if not whole:
+		world.finish_near(4.0)
 	s = START_S
 	x = 0.0
 	y = 0.0
@@ -443,6 +484,8 @@ func _reset_run() -> void:
 	_cam_lift = 0.0
 	_cam_turn = 0.0
 	_shake = 0.0
+	_end_fall()
+	runner.stand()
 	runner.rotation = Vector3.ZERO
 	runner.raise = 0.0
 	for n in _pack_nodes:
@@ -454,13 +497,17 @@ func _go_title() -> void:
 		_build_sky()
 	get_tree().paused = false
 	daily_key = ""
-	_reset_run()
+	_reset_run(false)
 	state = State.TITLE
 	runner.use_chase(false)
 	_title_t = 0.0
 	_set_motes("jungle")
 	runner.pose = RunnerModel.Pose.IDLE
 	_place_runner()
+	# A look lent for a day goes back when its day is over.
+	if save.check_trial():
+		save.save_to_disk()
+		_spawn_runner()
 	ui.show_title(save)
 	sfx.play_music()
 	# After the second run, once: a reminder at dusk?
@@ -566,12 +613,7 @@ func _die(cause: String, fell := false, caught := false) -> void:
 	_caught = caught
 	_death_t = 0.0
 	vy = 0.0
-	if not fell:
-		runner.start_fall()
-		_shake = 0.6
-		sfx.play(Sfx.CRASH)
-	else:
-		sfx.play(Sfx.FALL)
+	_begin_fall()
 	sfx.vibrate(save, 160)
 	ui.flash_danger()
 
@@ -589,7 +631,9 @@ func _second_wind(paid_by_ad := false) -> void:
 	_second_wind_used = true
 	online.track("second_wind", {"distance": int(distance)})
 	if _fell:
-		s += World.ROW * 1.5
+		# Past the far edge of the hole.
+		s = maxf(s, float(_fall_pit.get("s1", s + World.ROW * 1.5)) + 0.6)
+	_end_fall()
 	for c in world.chunks():
 		for o in c.obstacles:
 			if absf(o.s - s) < 6.0:
@@ -624,7 +668,7 @@ func _second_wind(paid_by_ad := false) -> void:
 	_shield_t = 1.5
 	_fell = false
 	_caught = false
-	runner.pose = RunnerModel.Pose.RUN
+	runner.stand()
 	runner.rotation = Vector3.ZERO
 	state = State.RUNNING
 	ui.show_hud(MayaCalendar.tzolkin_name(daily_key) if daily_key != "" else "")
@@ -782,7 +826,12 @@ func _process(delta: float) -> void:
 		State.DYING:
 			_step_death(delta)
 		State.OFFER, State.RESULTS:
+			_death_t += delta
 			runner.animate(delta, 0.0)
+			_step_catch(delta)
+			_place_dizzy()
+			if state == State.OFFER or state == State.RESULTS:
+				_update_camera(delta)
 			_push_codex()
 	_place_halo(delta)
 	_place_motes()
@@ -809,6 +858,10 @@ func _step_lane(delta: float) -> void:
 		_lane_velocity = 0.0
 
 func _step_run(delta: float) -> void:
+	if _dev_death != "" and s > _dev_start + 25.0:
+		_pack_caught = "pack" in _dev_death
+		_die(_dev_death, false, "pack" in _dev_death or "jaguar in" in _dev_death)
+		return
 	_run_time += delta
 	# Keep the portrait through the front half of the opening orbit.
 	if _intro_t < 0.72 and _intro_t + delta / 1.1 >= 0.72:
@@ -1119,6 +1172,7 @@ func _check_hazards() -> bool:
 				continue
 			var head_on := s - front < step
 			if o.lane == World.ALL:
+				_blow_s = front
 				_die(CAUSES[o.kind])
 				return true
 			var gap := absf(_u - World.lane_u(o.lane))
@@ -1126,6 +1180,7 @@ func _check_hazards() -> bool:
 				continue
 			o["hit"] = true
 			if head_on and gap < 0.8:
+				_blow_s = front
 				_die(CAUSES[o.kind])
 				return true
 			if _stumble(o.lane):
@@ -1146,6 +1201,7 @@ func _stumble(blocked_lane: int) -> bool:
 	sfx.play(Sfx.STUMBLE)
 	sfx.vibrate(save, 50)
 	ui.flash_danger()
+	runner.stagger(World.lane_u(blocked_lane) - _u)
 	if _stumble_t < STUMBLE_WINDOW:
 		_pack_caught = true
 		_die("Stumbled, and the pack caught him", false, true)
@@ -1523,6 +1579,7 @@ func _step_bats(delta: float, h: Dictionary, at: Dictionary) -> void:
 				light = maxf(0.0, light - BAT_STEAL)
 				b.gone = true
 				vel = Vector3(randf_range(-4.0, 4.0), 5.0, -3.0)
+				runner.stagger(rel.x)
 				ui.flash_danger()
 				sfx.play(Sfx.STUMBLE)
 				sfx.vibrate(save, 40)
@@ -1542,36 +1599,98 @@ func _step_bats(delta: float, h: Dictionary, at: Dictionary) -> void:
 			node.queue_free()
 			_bats.erase(b)
 
-func _step_death(delta: float) -> void:
-	_death_t += delta
+# ---------------------------------------------------------------- falls ---
+# Falls (falls.gd) holds each fall's poses; here he moves along the road, the
+# dust flies, the jaguars land and the camera comes in close.
+
+const FALL_TILT := 0.5 ## radians the shot tips down, so he shows above the page
+const PUFF := Color("#E9D2AE")
+var _fall_kind := "trip"
+var _fall_from := 0.0 ## metres along the road the fall starts from
+var _fall_y := 0.0 ## how high he was when it began (a failed jump)
+var _fall_reach := 1.0 ## a pit's fall ends in the middle of the hole
+var _fall_pit := {}
+var _fall_hits := 0 ## how many of its knocks have sounded
+var _fall_stop := 0.0 ## held breath left at the blow
+var _fall_high := false ## the camera looks down from above, over what's beside him
+var _fall_side := 1.0 ## which side the camera comes round
+var _blow_s := -1.0 ## front face of what he hit
+var _cat: JaguarModel ## the jaguar that has him
+var _cat_from := Vector3.ZERO
+var _cats_from: Array[Vector3] = []
+var _dust: CPUParticles3D
+var _dizzy: Node3D
+
+func _begin_fall() -> void:
+	_fall_kind = Falls.kind_of(death_cause)
+	var spec: Dictionary = Falls.KINDS[_fall_kind]
+	_fall_from = s
+	if spec.has("anchor") and _blow_s > 0.0:
+		_fall_from = _blow_s - float(spec.anchor)
+	_blow_s = -1.0
+	_fall_y = y
+	_fall_hits = 0
+	_fall_stop = spec.stop
+	_fall_side = -signf(_u) if absf(_u) > 0.5 else 1.0
+	_fall_high = false
+	if not spec.has("eye"):
+		if not _side_open(_fall_side):
+			if _side_open(-_fall_side):
+				_fall_side = -_fall_side
+			else:
+				_fall_high = true # something tall either side: look over it
+	_fall_reach = 1.0
+	_fall_pit = {}
 	if _fell:
-		s += speed * 0.4 * delta
-		vy -= 22.0 * delta
-		y += vy * delta
-		runner.position = Vector3(x, y, -s)
-		runner.rotation.x = minf(runner.rotation.x + delta * 2.0, 1.2)
-	else:
-		runner.animate(delta, 0.0)
-		if _caught and _pack_caught and not _pack_nodes.is_empty():
-			# The pack: the leader pounces from behind.
-			var lead: JaguarModel = _pack_nodes[2]
-			lead.position = lead.position.lerp(Vector3(x, 0.0, -s + 0.6), 1.0 - exp(-8.0 * delta))
-			lead.animate(delta, 6.0)
-		elif _caught:
-			# The nearest one pounces.
-			var best: Dictionary = {}
-			var bd := INF
-			for j in _jags:
-				var d := Vector2(j.pos.x - x, j.pos.z + s).length()
-				if d < bd:
-					bd = d
-					best = j
-			if not best.is_empty():
-				var target := Vector3(x, 0.0, -s + 0.6)
-				best.pos = best.pos.lerp(target, 1.0 - exp(-8.0 * delta))
-				best.node.position = best.pos
-				best.node.animate(delta, 6.0)
-	light_r = maxf(0.0, light_r - delta * 5.0)
+		_fall_pit = world.pit_at(x, -s)
+		if not _fall_pit.is_empty():
+			_fall_reach = clampf((_fall_pit.s0 + _fall_pit.s1) / 2.0 + 0.1 - s, -0.8, 3.0)
+		sfx.play(Sfx.FALL)
+	elif not _caught:
+		_shake = 0.6
+		sfx.play(Sfx.CRASH)
+	runner.start_fall(_fall_kind)
+	_begin_catch()
+
+## Puts away everything a fall brought out (a new run, a second wind).
+func _end_fall() -> void:
+	world.clear_s = INF
+	_cat = null
+	_cats_from.clear()
+	_fall_pit = {}
+	runner.scale = Vector3.ONE * 1.2
+	if _dizzy:
+		_dizzy.visible = false
+	if _dust:
+		_dust.emitting = false
+		_dust.visible = false
+
+func _step_death(delta: float) -> void:
+	# The blow lands, and time holds its breath for a few frames.
+	if _fall_stop > 0.0:
+		_fall_stop -= delta
+		delta *= 0.12
+	_death_t += delta
+	var spec: Dictionary = Falls.KINDS[_fall_kind]
+	runner.animate(delta, 0.0)
+	var f := runner.fall
+	var along := _fall_from + f[Falls.ALONG] * (_fall_reach if _fell else 1.0)
+	var up := f[Falls.UP] + _fall_y * (1.0 - smoothstep(0.0, 0.4, _death_t))
+	runner.position = world.point(along, _u, up)
+	world.clear_s = along
+	runner.rotation = Vector3(0.0, lerp_angle(runner.rotation.y, atan2(-world.slope(along), 1.0), 1.0 - exp(-10.0 * delta)),
+		runner.rotation.z * exp(-10.0 * delta))
+	var flat := f[Falls.SQUASH]
+	runner.scale = Vector3(1.2 / sqrt(flat), 1.2 / sqrt(flat), 1.2 * flat)
+	var hits: Array = spec.hits
+	while _fall_hits < hits.size() and _death_t >= float(hits[_fall_hits][0]):
+		_knock(hits[_fall_hits][1])
+		_fall_hits += 1
+	_step_catch(delta)
+	_place_dizzy()
+	# The light sinks but doesn't leave him: you see how it ended.
+	light_r = move_toward(light_r, 2.4 if _caught else 3.4, delta * 5.0)
+	_sight = move_toward(_sight, 16.0, delta * 25.0)
 	blaze = 0.0
 	runner.raise = 0.0
 	for b in _bats:
@@ -1579,12 +1698,195 @@ func _step_death(delta: float) -> void:
 	_step_bats(delta, Nights.HOUSES["dusk"], {"n": 1, "dawn": true})
 	_update_camera(delta)
 	_push_codex()
-	if _death_t > 1.35:
-		if not _second_wind_used and (save.has_pass() or save.bank >= Market.SECOND_WIND_COST or ads.rewarded_ready()):
+	if _death_t > float(spec.end):
+		if not _second_wind_used and (save.has_pass() or save.bank >= Market.SECOND_WIND_COST or ads.offers()):
 			state = State.OFFER
 			ui.show_second_wind(0 if save.has_pass() else Market.SECOND_WIND_COST, save.bank)
 		else:
 			_finish_run()
+
+## One knock of a fall: its sound, its dust, its shake.
+func _knock(what: String) -> void:
+	match what:
+		"roar":
+			sfx.play(Sfx.ROAR)
+			return
+		"smack":
+			_spark_at(runner.position + Vector3(0.0, 1.3, -0.25))
+			return # _begin_fall has made the noise
+		"thud":
+			sfx.play(Sfx.CRASH if _fell or _caught else Sfx.STUMBLE)
+			sfx.vibrate(save, 70)
+			_shake = maxf(_shake, 0.5)
+		"scrape":
+			sfx.play(Sfx.SLIDE)
+	_puff(runner.position + Vector3(0.0, 0.15, 0.0), what == "thud")
+
+func _puff(pos: Vector3, big: bool) -> void:
+	if save.saver:
+		return
+	if _dust == null:
+		_dust = CPUParticles3D.new()
+		_dust.emitting = false
+		_dust.one_shot = true
+		_dust.amount = 18
+		_dust.lifetime = 0.7
+		_dust.explosiveness = 0.95
+		_dust.local_coords = false
+		var mat := StandardMaterial3D.new()
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+		mat.vertex_color_use_as_albedo = true
+		mat.albedo_texture = _halo_mat.albedo_texture
+		var quad := QuadMesh.new()
+		quad.material = mat
+		_dust.mesh = quad
+		_dust.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+		_dust.emission_sphere_radius = 0.35
+		_dust.direction = Vector3.UP
+		_dust.spread = 85.0
+		_dust.gravity = Vector3(0.0, -0.8, 0.0)
+		_dust.damping_min = 2.5
+		_dust.damping_max = 4.0
+		var fade := Gradient.new()
+		fade.set_color(0, Color(PUFF, 0.75))
+		fade.set_color(1, Color(PUFF, 0.0))
+		_dust.color_ramp = fade
+		var grow := Curve.new()
+		grow.add_point(Vector2(0.0, 0.45))
+		grow.add_point(Vector2(1.0, 1.0))
+		_dust.scale_amount_curve = grow
+		_dust.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(_dust)
+	_dust.initial_velocity_min = 1.0 if big else 0.5
+	_dust.initial_velocity_max = 3.0 if big else 1.4
+	_dust.scale_amount_min = 0.5 if big else 0.3
+	_dust.scale_amount_max = 1.0 if big else 0.6
+	_dust.global_position = pos
+	_dust.visible = true
+	_dust.restart()
+
+## Little suns circling his head once he's down.
+func _place_dizzy() -> void:
+	var from: float = Falls.KINDS[_fall_kind].get("dizzy", INF)
+	if _death_t < from or runner.fall.is_empty():
+		return
+	if _dizzy == null:
+		_dizzy = Node3D.new()
+		add_child(_dizzy)
+		var mat := StandardMaterial3D.new()
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+		mat.albedo_texture = (_sparks[0].mesh as QuadMesh).material.albedo_texture
+		var quad := QuadMesh.new()
+		quad.size = Vector2(0.24, 0.24)
+		quad.material = mat
+		for i in 4:
+			var star := MeshInstance3D.new()
+			star.mesh = quad
+			star.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			_dizzy.add_child(star)
+	_dizzy.visible = true
+	_dizzy.global_position = runner.head_global() + Vector3(0.0, 0.34, 0.0)
+	_dizzy.scale = Vector3.ONE * smoothstep(from, from + 0.25, _death_t)
+	for i in _dizzy.get_child_count():
+		var a := _death_t * 4.2 + i * TAU / _dizzy.get_child_count()
+		_dizzy.get_child(i).position = Vector3(cos(a) * 0.46, 0.05 * sin(a * 2.0), sin(a) * 0.46)
+
+## Which jaguar has him, and where each of them leaps from.
+func _begin_catch() -> void:
+	_cat = null
+	_cats_from.clear()
+	if not _caught:
+		return
+	if _pack_caught:
+		if _pack_nodes.is_empty():
+			_place_pack(0.0, false) # a second stumble before they ever showed
+		_cat = _pack_nodes[2]
+		for n in _pack_nodes:
+			n.visible = true
+			n.frozen = false
+			_cats_from.append(n.position)
+	else:
+		var nearest := INF
+		for j in _jags:
+			var d := Vector2(j.pos.x - x, j.pos.z + s).length()
+			if d < nearest:
+				nearest = d
+				_cat = j.node
+		if _cat:
+			_cat.set_distant(false)
+			_cat.visible = true
+			_cat.frozen = false
+	if _cat:
+		_cat_from = _cat.position
+
+## The catch: one lands on him and stands there; the rest of the pack close in.
+func _step_catch(delta: float) -> void:
+	if _cat == null or runner.fall.is_empty():
+		return
+	var wait: float = Falls.KINDS[_fall_kind].get("wait", 0.0)
+	var t := (_death_t - wait) / 0.38
+	if _pack_caught and t < 0.0:
+		# Out of the dark, eyes first.
+		for i in _pack_nodes.size():
+			_pack_nodes[i].animate(delta, 6.0)
+			_pack_nodes[i].position = _cats_from[i].lerp(runner.position + Vector3(PACK_SPOTS[i].x * 1.2, 0.0, 1.9 + PACK_SPOTS[i].y * 0.5), smoothstep(-1.2, 0.0, t))
+		return
+	if _pack_caught and _cats_from[2] == _cat_from:
+		_cat_from = _cat.position # where that run-up ended
+		for i in _pack_nodes.size():
+			_cats_from[i] = _pack_nodes[i].position
+		_cats_from[2] = Vector3.INF
+	# Forepaws on his chest, or his back.
+	var k := clampf(t, 0.0, 1.0)
+	var land := runner.position + Vector3(0.0, 0.2, 0.0)
+	land.y = 0.2
+	_cat.position = _cat_from.lerp(land, k * (2.0 - k))
+	_cat.position.y += sin(PI * k) * 0.95
+	_cat.rotation.y = lerp_angle(_cat.rotation.y, 0.0 if _pack_caught else PI, 1.0 - exp(-14.0 * delta))
+	_cat.pounce(t, _death_t)
+	if not _pack_caught:
+		return
+	for i in 2:
+		var n: JaguarModel = _pack_nodes[i]
+		var side := signf(PACK_SPOTS[i].x)
+		var to := runner.position * Vector3(1, 0, 1) + Vector3(side * 1.75, 0.0, -0.35 + 0.5 * i)
+		var near := smoothstep(0.0, 1.0, clampf(t / 1.7, 0.0, 1.0))
+		n.position = _cats_from[i].lerp(to, near)
+		var face := runner.position - n.position
+		n.rotation.y = lerp_angle(n.rotation.y, atan2(-face.x, -face.z), 1.0 - exp(-7.0 * delta))
+		if near < 1.0:
+			n.animate(delta, 7.0)
+		else:
+			n.pounce(1.3, _death_t + i * 1.7)
+
+## Nothing tall between him and a camera on that [side] of him.
+func _side_open(side: float) -> bool:
+	var lane := clampi(roundi(_u / Nights.LANE_W + side), -1, 1)
+	for d in range(-4, 5):
+		for l in [lane, clampi(roundi(_u / Nights.LANE_W), -1, 1)]:
+			var o := world.occupant(_fall_from + d, l, 0.6)
+			if o.get("kind", "") in ["stela", "blades"] and not (l != lane and d >= 0):
+				return false
+	return true
+
+## The chase camera, drawn in to where he fell.
+func _fall_shot(shot: Array) -> Array:
+	var body := runner.position + Vector3(0.0, 0.45, 0.0)
+	var from: Vector3 = Falls.KINDS[_fall_kind].get("eye", Vector3(1.7, 2.5, 4.3))
+	var eye := body + from * Vector3(_fall_side, 1.0, 1.0)
+	if _fell:
+		# Over the edge, looking down after him.
+		eye = world.point(_fall_from + _fall_reach, _u, 3.5) + Vector3(_fall_side * 0.5, 0.0, 1.9)
+	elif _caught:
+		eye = body + Vector3(_fall_side * 2.5, 2.6, 4.0)
+	if _fall_high and not _fell:
+		eye = body + Vector3(_fall_side * 0.7, 4.7, 2.2)
+	var k := smoothstep(0.02, 0.7, _death_t) * 0.9
+	return [shot[0].lerp(eye, k), shot[1].lerp(body, smoothstep(0.0, 0.45, _death_t))]
 
 # ---------------------------------------------------------------- light ---
 
@@ -1609,8 +1911,8 @@ func _push_codex() -> void:
 	_sky_material.set_shader_parameter("day", day)
 	_env.background_color = bg
 	# A flare throws the circle of light down the road.
-	_light_c = Vector3(x, 0.0, -s) + world.forward(maxf(s, 0.0)) * FLARE_AHEAD * blaze
-	Codex.update(Vector4(_light_c.x, 0.0, _light_c.z, light_r), amb, _lights, bg, _time, _sight if state == State.RUNNING else 1000.0)
+	_light_c = (Vector3(x, 0.0, -s) if runner.fall.is_empty() else runner.position * Vector3(1, 0, 1)) + world.forward(maxf(s, 0.0)) * FLARE_AHEAD * blaze
+	Codex.update(Vector4(_light_c.x, 0.0, _light_c.z, light_r), amb, _lights, bg, _time, _sight if state != State.TITLE else 1000.0)
 
 func _make_halo() -> void:
 	var grad := Gradient.new()
@@ -1776,6 +2078,8 @@ func _place_halo(_delta: float) -> void:
 	_halo.scale = Vector3.ONE * size
 	_shadow.visible = not _fell and (y <= 0.0 or not world.in_pit(x, -s))
 	_shadow.position = Vector3(x, 0.022, -s)
+	if not runner.fall.is_empty(): # wherever the fall has thrown him
+		_shadow.position = Vector3(runner.position.x, 0.022, runner.position.z)
 	_shadow.scale = Vector3(0.65, 1.0, 0.54 + 0.28 * runner.slide_weight) * (1.0 - clampf(y * 0.3, 0.0, 0.7))
 
 # --------------------------------------------------------------- input ---
@@ -2055,8 +2359,14 @@ func _update_camera(delta: float) -> void:
 			var aim: Vector3 = shot[0].lerp(shot[1], CAM_BACK / (CAM_BACK + CAM_AHEAD))
 			shot = [from[0].lerp(shot[0], t) + Vector3(3.6, 0.7, 0) * arc,
 				from[1].lerp(aim, t)]
+	if not runner.fall.is_empty():
+		shot = _fall_shot(shot)
 	camera.position = shot[0]
 	camera.look_at(shot[1])
+	if not runner.fall.is_empty():
+		# As the page opens, lift him into the free part of the screen above it.
+		var end: float = Falls.KINDS[_fall_kind].end
+		camera.rotate_object_local(Vector3.RIGHT, -FALL_TILT * smoothstep(end - 0.35, end + 0.45, _death_t))
 
 func _apply_shake(delta: float) -> void:
 	if _shake <= 0.0:
