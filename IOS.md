@@ -8,9 +8,11 @@ Connect, Firebase, AdMob). Commit messages carry no co-author or AI lines.
 
 ## 2.0.2 (build 15), code from 2026-12-22: check on a real iPhone
 
-Not built for iOS yet; the preset already says 2.0.2 (15), the same as Android. The
-What's New text is in `store/release-notes/2.0.2.txt`. Pull master, export as
-usual, and check:
+IPA built on the Mac on 2026-12-25 and sent to App Review that day (2.0.1 had been
+approved and released). What's New in all 12 languages came from
+`store/release-notes/2.0.2.txt`; the screenshots, previews and text carried over from
+2.0.1. A debug build ran to the title on the Mac (Designed for iPad). Still to check
+on a real iPhone:
 
 - **Startup.** Scripts load on another thread, AdMob loads after the title, and the
   splash flight is shorter (`CLAUDE.md` -> Startup). Run a debug build from Xcode and

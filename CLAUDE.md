@@ -449,11 +449,12 @@ shelf is hidden on iOS (`GameUI.market_tabs`). iOS store art: `store/appstore/`.
 
 - **2.0.2 (build 15 on both)**: faster startup, nine deaths, more "Watch ad" offers.
   Android AAB built 2026-12-22 for the owner to upload (release notes in all 12
-  languages: `store/release-notes/2.0.2.txt`). Android skipped 2.0.1. The iOS preset
-  is bumped too; the IPA still has to be built on the Mac (`IOS.md`).
+  languages: `store/release-notes/2.0.2.txt`). Android skipped 2.0.1. iOS 2.0.2 (15)
+  IPA built on the Mac on 2026-12-25 and sent to App Review that day (2.0.1 was live
+  by then).
 - **2.0.1 (build 14 on both)**: the winged-sun Android notification icon
   (`tools/make_notification_icon.py`). iOS 2.0.1 (14) IPA built on the Mac on
-  2026-12-17 and sent to App Review that day. The Android AAB is still to be built on Windows.
+  2026-12-17 and sent to App Review that day; approved and released. The Android AAB is still to be built on Windows.
 - **2.0.0 (build 13 on both Android and iOS; keep the two build numbers equal
   from now on)**: the redesign (new runner, road, sky, HUD, icon and splash;
   jaguar attack, haze and stumble changes listed under Rules of the run).
