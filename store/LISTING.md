@@ -69,18 +69,21 @@ The App Store sets in `appstore/` still show the old design. See `IOS.md`.
 
 ## Short description (80 max)
 
-Temple runner in the Maya underworld. Swipe, leap, slide and outrun the jaguars!
+Endless temple runner! Run, jump, slide and escape the jaguars in a Maya jungle.
 
-(Until Nov 24, 2026: "Endless runner in a Maya temple. ..."; changed to lead with the searched words "temple runner".)
+(Until Dec 31, 2026: "Temple runner in the Maya underworld. Swipe, leap, slide and outrun the jaguars!";
+changed, with the full descriptions, to the words people search for: endless,
+run, jump, escape, jungle, adventure, offline. Never name other games here.
+Until Nov 24, 2026: "Endless runner in a Maya temple. ..."; changed to lead with the searched words "temple runner".)
 
 ## Full description (4000 max)
 
-Every night, the sun goes down into Xibalba, the Maya underworld, and must cross it to rise again at dawn. Tonight, you carry it.
+Run, jump and slide through a dark Maya temple with a pack of jaguars right behind you! Sunstone is an endless runner game: a fast arcade adventure through the jungle and ancient temples. Play offline, no internet needed.
 
-Sunstone is an endless runner where your light is everything. Your Sunstone is the only light on a winding temple causeway through the dark: it shows you the road, and it keeps the jaguars away.
+Every night, the sun goes down into Xibalba, the Maya underworld, and tonight you carry it. Your Sunstone is the only light on the road: it shows you the way, and it keeps the jaguars back. How far can you escape?
 
-SWIPE, LEAP, SLIDE
-Three lanes and sudden death. Swipe left and right round fallen stelae, swipe up to leap low walls and pits, swipe down to slide under stone lintels and diving bats. Hit something head-on and the night is over.
+SWIPE, JUMP, SLIDE
+Three lanes and sudden death. Swipe left and right round fallen stelae, swipe up to jump over low walls and pits, swipe down to slide under stone lintels and diving bats. Hit something head-on and the night is over.
 
 TAP TO FLARE
 Tap and the Sunstone flares, throwing its light far down the road so you can see what's coming. Jaguars caught in the light freeze to stone. But every flare costs light, and when your light runs out, the jaguar pack behind you catches up.
@@ -111,17 +114,17 @@ MORE TO PLAY FOR
 - Records of your deepest night, longest run and more
 
 YOUR RUNNER, YOUR WAY
-Choose your runner, then dress them in outfits and hats, and pick the colour of your Sunstone's light. Try everything on in a live 3D preview before you buy. Charms make your light last longer, and boosts can save a run: an Ember shield relights your stone, a Jaguar ward turns a pouncing jaguar to stone, and a Head start has the sun carry you over the first 300 m.
+Choose your runner, then dress them in outfits and hats, and pick the colour of your Sunstone's light. Try everything on in a live 3D preview before you buy. Charms make your light last longer, and power-ups can save a run: an Ember shield relights your stone, a Jaguar ward turns a pouncing jaguar to stone, and a Head start has the sun carry you over the first 300 m.
 
 SEASONS IN THE UNDERWORLD
 Special nights arrive with the seasons, with new scenery, new looks and new surprises.
 
 MADE FOR ONE THUMB
-Simple to pick up, hard to master. Play in short bursts or chase one more dawn. Your progress is saved to your account, so sign in with Google to keep it on any phone.
+An easy running game to pick up, hard to master. Play in short bursts or chase one more dawn. Your progress is saved to your account, so sign in with Google to keep it on any phone.
 
 Sunstone is free to play. It contains ads and optional in-app purchases: remove ads with a one-time purchase, or open everything with the Sunstone Pass (monthly or yearly, with a free trial).
 
-Carry the sun. Make it to dawn.
+Run, jump, escape. Make it to dawn.
 
 ## Content rating (IARC questionnaire)
 
