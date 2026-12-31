@@ -19,19 +19,23 @@ extends Node
 ## are on: compiling the plugin's ~140 scripts was a fifth of the launch.
 
 signal rewarded_ready_changed(ready: bool)
+## Something worth counting: ad_show, ad_revenue, ad_click, ad_failed, ad_consent.
+signal happened(event: String, props: Dictionary)
 
 ## How asking for a rewarded ad ended.
 enum Result { EARNED, SKIPPED, UNAVAILABLE }
 
 const BACKEND := "res://scripts/ads_admob.gd"
-const FIRST_RUNS_FREE := 3 ## no ads between runs during a player's first runs
-const MIN_GAP_SECONDS := 180.0
 const BETWEEN_RUNS_REWARD := 50 ## sun-drops for watching a rewarded interstitial
 const FREE_DROPS := 60 ## the shop's "watch ad" gift
 const LOAD_WAIT := 6.0 ## seconds a tap waits for an ad that isn't loaded yet
 
-var enabled := false ## from the server's /config
+## From the server's /config (the dashboard's Game controls):
+var enabled := false
 var interstitial_every := 4
+var offers_on := true ## the "Watch ad" buttons
+var first_runs_free := 3 ## no ads between runs during a player's first runs
+var min_gap_seconds := 180.0 ## between two ads the player didn't choose
 var no_ads := false: ## bought "Remove ads" (offers the player chooses stay)
 	set(v):
 		no_ads = v
@@ -66,13 +70,14 @@ func configure(ads_enabled: bool, every: int, removed: bool) -> void:
 	_backend.no_ads = no_ads
 	add_child(_backend)
 	_backend.rewarded_ready_changed.connect(func(ready: bool): rewarded_ready_changed.emit(ready))
+	_backend.happened.connect(func(event: String, props: Dictionary): happened.emit(event, props))
 	_loading = false
 	if not _backend.start():
 		enabled = false # no live ad units in this build
 
 ## Worth offering one: it's loaded, or on its way (watch() waits for it).
 func offers() -> bool:
-	return enabled and _backend != null and (_backend.has_rewarded() or _backend.rewarded_coming())
+	return enabled and offers_on and _backend != null and (_backend.has_rewarded() or _backend.rewarded_coming())
 
 ## Lets the player revisit their ad privacy choices (from Settings).
 func show_privacy_options() -> void:
@@ -90,7 +95,7 @@ func rewarded_ready() -> bool:
 ## Shows a rewarded ad, waiting up to LOAD_WAIT for one to load. Pay out only
 ## on EARNED. One at a time: a second ask while one is up is UNAVAILABLE.
 func watch(placement: String) -> Result:
-	if not enabled or _showing:
+	if not enabled or not offers_on or _showing:
 		return Result.UNAVAILABLE
 	_showing = true
 	if not rewarded_ready() and _backend:
@@ -120,9 +125,9 @@ func between_runs(total_runs: int) -> String:
 		return ""
 	var now := Time.get_ticks_msec() / 1000.0
 	if not _eager:
-		if total_runs <= FIRST_RUNS_FREE or _runs_since < interstitial_every:
+		if total_runs <= first_runs_free or _runs_since < interstitial_every:
 			return ""
-		if now - _last_shown < MIN_GAP_SECONDS:
+		if now - _last_shown < min_gap_seconds:
 			return ""
 	var kind: String = _backend.between_runs_kind()
 	if kind != "":
@@ -134,6 +139,10 @@ func between_runs(total_runs: int) -> String:
 ## tapped Watch). Returns true when the reward was earned.
 func show_rewarded_interstitial() -> bool:
 	return _backend != null and await _backend.show_rewarded_interstitial()
+
+## A full-screen ad is up right now.
+func on_screen() -> bool:
+	return _backend != null and _backend.showing
 
 func show_interstitial() -> void:
 	if _backend:

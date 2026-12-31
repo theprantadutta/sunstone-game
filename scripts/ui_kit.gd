@@ -125,6 +125,14 @@ static func thousands(n: int) -> String:
 		digits = digits.substr(0, digits.length() - 3)
 	return ("-" if n < 0 else "") + digits + out
 
+## Told of every tap on a button, before the button acts: (control, id).
+## GameUI turns it into the "tap" event.
+static var on_tap := Callable()
+
+static func tapped(button: Control, id: String) -> void:
+	if on_tap.is_valid():
+		on_tap.call(button, id)
+
 # ============================================================ geometry ===
 
 ## A steady hand-drawn waver along a perimeter: two slow sines, seeded.
@@ -220,6 +228,8 @@ static func draw_rule(ci: CanvasItem, a: Vector2, b: Vector2, color := CINNABAR,
 ## The k'in glyph — the Maya sign for sun and day: a four-petalled flower in a
 ## round cartouche. [lit] 0..1 dims the petals.
 static func draw_kin(ci: CanvasItem, c: Vector2, r: float, lit := 1.0, ink_w := 3.0, paper_fill := true) -> void:
+	if r < 2.0: # opening from nothing: too small for a polygon, an engine error
+		return
 	var disc := ellipse(c, r, r, 0.0, 40)
 	if paper_fill:
 		draw_paper(ci, disc)
@@ -358,6 +368,9 @@ class GlyphButton:
 
 	enum Kind { PRIMARY, SECONDARY }
 
+	## What this button is called in our analytics (never translated).
+	var id := ""
+
 	## English or already translated: shown through tr() either way.
 	var text := "":
 		set(v):
@@ -478,6 +491,7 @@ class GlyphButton:
 				var was := _down
 				_set_down(false)
 				if was and Rect2(Vector2.ZERO, size).has_point(event.position):
+					UiKit.tapped(self, id)
 					pressed.emit()
 			accept_event()
 
@@ -625,6 +639,7 @@ class GlyphIcon:
 			_down = event.pressed
 			queue_redraw()
 			if not event.pressed and Rect2(Vector2.ZERO, size).has_point(event.position):
+				UiKit.tapped(self, str(Icon.keys()[icon]).to_lower())
 				pressed.emit()
 			accept_event()
 

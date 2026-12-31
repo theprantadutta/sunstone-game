@@ -6,6 +6,23 @@ Xcode. This is written for a coding agent (or a person) on that Mac. Read
 key files. Ask the owner before touching any external account (App Store
 Connect, Firebase, AdMob). Commit messages carry no co-author or AI lines.
 
+## 2.1.0 (build 16), code from 2026-12-31: to build and check
+
+Everything the player does is counted for the owner's dashboard, and the server can
+switch more things without a release (`CLAUDE.md` -> Analytics and crashes). Firebase
+Analytics and Crashlytics are still Android only: on iPhone the events and the game's
+own errors go to our server alone. sunstone-api must be deployed first.
+
+- Export with the preset as it is (2.1.0, 16). `config/build` in `project.godot`
+  must be 16 too: `godot --headless --path . --script dev/check_analytics.gd`.
+- On the iPhone: play a run, open the shop, watch an ad, leave and come back. Then
+  find the player in the dashboard (Players, platform iPhone) and check that the
+  device, version, screens, taps and `ad_revenue` are there. Leaving for an ad must
+  not show as `app_leave`.
+- App Store Connect -> App Privacy: with the game's own server now storing device
+  model, taps and errors with the account, check that Product Interaction, Other
+  Usage Data, Other Diagnostic Data and Device ID answers cover it. Ask the owner.
+
 ## 2.0.2 (build 15), code from 2026-12-22: check on a real iPhone
 
 IPA built on the Mac on 2026-12-25 and sent to App Review that day (2.0.1 had been

@@ -261,6 +261,7 @@ class Banner:
 		draw_string(small, Vector2(0, size.y * 0.46 + 36), _sub, HORIZONTAL_ALIGNMENT_CENTER, size.x, ss, UiKit.GOLD)
 
 func _ready() -> void:
+	UiKit.on_tap = _on_tap
 	layer = 10
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_top = _safe_top() + 28.0
@@ -287,6 +288,68 @@ func _back() -> void:
 	_last_back = now
 	_last_back_frame = frame
 	back_requested.emit()
+
+# ------------------------------------------------- what players look at ---
+#
+# Screens and taps are noticed here, in one place, so a new page only needs a
+# line in SCREENS and a new button only an id.
+
+## Page variable → its name in our analytics, topmost first.
+const SCREENS := {"_gift": "gift_offer", "_confirm_page": "confirm", "_language": "language", "_howto": "howto",
+	"_legal": "legal", "_email": "email", "_account": "account", "_settings": "settings", "_records": "records",
+	"_daily": "daily_dusk", "_glyphs": "glyphs", "_offerings": "offerings", "_market": "shop", "_ranks": "ranks",
+	"_pause": "pause", "_offer": "second_wind", "_results": "results", "_hud": "run", "_title": "title"}
+const LOOK_EVERY := 0.2 ## seconds between looks at which screen is up
+
+var screen := "" ## the screen the player is on
+var _gift: Control ## the between-runs gift offer, while it's up
+var _look_t := 0.0
+var _looked_ms := 0
+var _stay := 0.0 ## seconds on this screen, time in the background left out
+var _offers_seen := {} ## ad placements counted as shown on this screen
+
+func _screen_now() -> String:
+	for v: String in SCREENS:
+		var page: Variant = get(v)
+		if is_instance_valid(page) and page.visible and not page.is_queued_for_deletion():
+			return SCREENS[v]
+	return ""
+
+func _watch_screen(delta: float) -> void:
+	_look_t += delta
+	if _look_t < LOOK_EVERY or _online == null:
+		return
+	_look_t = 0.0
+	var now := Time.get_ticks_msec()
+	_stay += minf((now - _looked_ms) / 1000.0, 1.0)
+	_looked_ms = now
+	var name := _screen_now()
+	if name == screen or name == "":
+		return
+	_online.track("screen_open", {"name": name, "from": screen, "stay": int(_stay)})
+	screen = name
+	if _online.firebase:
+		_online.firebase.crash_keys({"screen": name})
+	_stay = 0.0
+	_offers_seen.clear()
+
+## Every tap on a button (UiKit.tapped). The page is read off the button
+## itself: the watcher may be a moment behind.
+func _on_tap(button: Control, id: String) -> void:
+	var on := ""
+	for v: String in SCREENS:
+		var page: Variant = get(v)
+		if is_instance_valid(page) and page.is_ancestor_of(button):
+			on = SCREENS[v]
+			break
+	_online.track("tap", {"button": id if id != "" else "unnamed", "screen": on})
+
+## Counts an ad button once per visit to a screen, when it's really drawn.
+func _count_offer(button: UiKit.GlyphButton, placement: String) -> void:
+	button.draw.connect(func():
+		if not _offers_seen.has(placement):
+			_offers_seen[placement] = true
+			_online.track("ad_offer", {"placement": placement}))
 
 ## True while a page covers the world (any menu page, pause, results).
 func page_open() -> bool:
@@ -471,6 +534,7 @@ func _build_title() -> void:
 	_pin(_wordmark, TOP_CENTER, Rect2(-320, _top + 6, 640, 300))
 
 	var run := UiKit.GlyphButton.new(tr("Run"), UiKit.GlyphButton.Kind.PRIMARY)
+	run.id = "run"
 	run.font_size = 54
 	_title.add_child(run)
 	_pin(run, BOTTOM_CENTER, Rect2(-210, -400, 420, 120))
@@ -526,6 +590,7 @@ func _build_title() -> void:
 
 	# A downloaded update, waiting for a restart (AppUpdates).
 	_update_btn = UiKit.GlyphButton.new(tr("Restart to update"), UiKit.GlyphButton.Kind.SECONDARY)
+	_update_btn.id = "restart_to_update"
 	_update_btn.font_size = 26
 	_title.add_child(_update_btn)
 	_pin(_update_btn, TOP_CENTER, Rect2(-190, _top + 312, 380, 76))
@@ -537,7 +602,7 @@ func show_title(save: SaveData) -> void:
 	var already := _title.visible and not _hud.visible
 	if not _title_tracked and _online:
 		_title_tracked = true
-		_online.track("title_shown", {"runs": save.runs, "launches": save.launches})
+		_online.track("title_shown", {"runs": save.runs, "launches": save.launches, "ms": Time.get_ticks_msec()})
 	_hide_all()
 	if save.best > 0:
 		_best.set_text(tr("Best %s m") % UiKit.thousands(save.best), save.best)
@@ -767,6 +832,7 @@ func _build_hud() -> void:
 
 	# The head start, offered for the first moments of a run.
 	_dash_btn = UiKit.GlyphButton.new(tr("Head start"))
+	_dash_btn.id = "head_start"
 	_hud.add_child(_dash_btn)
 	_pin(_dash_btn, Rect2(0.5, 0.88, 0, 0), Rect2(-170, -50, 340, 96))
 	_dash_btn.pressed.connect(func(): dash_pressed.emit())
@@ -1008,8 +1074,10 @@ const FREE_BOOSTS_A_DAY := 3
 ## for another go. Place and size it before adding it to the page.
 func _ad_button(text: String, placement: String, reward: Callable, kind := UiKit.GlyphButton.Kind.SECONDARY, again := false) -> UiKit.GlyphButton:
 	var b := UiKit.GlyphButton.new(text, kind)
+	b.id = "ad_" + placement
 	b.plays_ad = true
 	b.font_size = 24
+	_count_offer(b, placement)
 	var busy := [false]
 	b.pressed.connect(func():
 		if busy[0]:
@@ -1099,9 +1167,11 @@ func _settings_rows(page: Control, y: float) -> float:
 		t.toggled.connect(func(on: bool):
 			if key == "push_on":
 				# Asks Android when it must; the page redraws with the answer.
+				_online.track("setting", {"name": "notifications", "value": "on" if on else "off"})
 				push.turn_on() if on else push.turn_off()
 				return
 			_save.set(key, on)
+			_online.track("setting", {"name": key, "value": "on" if on else "off"})
 			settings_changed.emit())
 		page.add_child(t)
 		y += 84
@@ -1114,6 +1184,7 @@ func _settings_rows(page: Control, y: float) -> float:
 	for k in 3:
 		var b := UiKit.GlyphButton.new([tr("Light"), tr("Normal"), tr("Firm")][k],
 			UiKit.GlyphButton.Kind.PRIMARY if _save.swipe == k else UiKit.GlyphButton.Kind.SECONDARY)
+		b.id = "swipe_" + ["light", "normal", "firm"][k]
 		b.font_size = 19
 		b.position = Vector2(206 + k * 114, y + 6)
 		b.size = Vector2(108, 66)
@@ -1122,6 +1193,7 @@ func _settings_rows(page: Control, y: float) -> float:
 	for k in 3:
 		tabs[k].pressed.connect(func():
 			_save.swipe = k
+			_online.track("setting", {"name": "swipe", "value": ["light", "normal", "firm"][k]})
 			for j in 3:
 				tabs[j].set_kind(UiKit.GlyphButton.Kind.PRIMARY if j == k else UiKit.GlyphButton.Kind.SECONDARY)
 			settings_changed.emit())
@@ -1139,17 +1211,20 @@ func show_pause() -> void:
 	_headline(page, tr("Paused"))
 	var y := _settings_rows(page, 140)
 	var resume := UiKit.GlyphButton.new(tr("Resume"), UiKit.GlyphButton.Kind.PRIMARY)
+	resume.id = "resume"
 	resume.position = Vector2(56, y + 18)
 	resume.size = Vector2(488, 112)
 	resume.pressed.connect(func(): resume_pressed.emit())
 	page.add_child(resume)
 	var home := UiKit.GlyphButton.new(tr("Home"), UiKit.GlyphButton.Kind.SECONDARY)
+	home.id = "home"
 	home.font_size = 30
 	home.position = Vector2(56, y + 140)
 	home.size = Vector2(488, 96)
 	home.pressed.connect(func(): home_pressed.emit())
 	page.add_child(home)
 	var how := UiKit.GlyphButton.new(tr("How to play"), UiKit.GlyphButton.Kind.SECONDARY)
+	how.id = "how_to_play"
 	how.font_size = 26
 	how.position = Vector2(56, y + 246)
 	how.size = Vector2(488, 76)
@@ -1177,6 +1252,7 @@ func _open_settings() -> void:
 	name_l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	page.add_child(name_l)
 	var account := UiKit.GlyphButton.new(tr("Account"), UiKit.GlyphButton.Kind.SECONDARY)
+	account.id = "account"
 	account.font_size = 24
 	account.position = Vector2(384, y + 18)
 	account.size = Vector2(160, 72)
@@ -1184,6 +1260,7 @@ func _open_settings() -> void:
 	page.add_child(account)
 	if _ads.privacy_options_required():
 		var privacy := UiKit.GlyphButton.new(tr("Ad privacy"), UiKit.GlyphButton.Kind.SECONDARY)
+		privacy.id = "ad_privacy"
 		privacy.font_size = 22
 		privacy.position = Vector2(384, y + 88)
 		privacy.size = Vector2(160, 60)
@@ -1191,12 +1268,14 @@ func _open_settings() -> void:
 		page.add_child(privacy)
 		y += 64
 	var how := UiKit.GlyphButton.new(tr("How to play"), UiKit.GlyphButton.Kind.SECONDARY)
+	how.id = "how_to_play"
 	how.font_size = 22
 	how.position = Vector2(56, y + 112)
 	how.size = Vector2(238, 80)
 	how.pressed.connect(_open_howto)
 	page.add_child(how)
 	var rate := UiKit.GlyphButton.new(tr("Rate Sunstone"), UiKit.GlyphButton.Kind.SECONDARY)
+	rate.id = "rate_sunstone"
 	rate.font_size = 22
 	rate.position = Vector2(306, y + 112)
 	rate.size = Vector2(238, 80)
@@ -1204,6 +1283,7 @@ func _open_settings() -> void:
 	page.add_child(rate)
 	y += 92
 	var lang := UiKit.GlyphButton.new(tr("Language: %s") % language_name(TranslationServer.get_locale()), UiKit.GlyphButton.Kind.SECONDARY)
+	lang.id = "language"
 	lang.font_size = 24
 	lang.position = Vector2(56, y + 112)
 	lang.size = Vector2(488, 80)
@@ -1211,11 +1291,13 @@ func _open_settings() -> void:
 	page.add_child(lang)
 	y += 92
 	var done := UiKit.GlyphButton.new(tr("Done"), UiKit.GlyphButton.Kind.PRIMARY)
+	done.id = "done"
 	done.position = Vector2(56, y + 116)
 	done.size = Vector2(488, 112)
 	done.pressed.connect(func(): _settings.visible = false)
 	page.add_child(done)
 	var legal := UiKit.GlyphButton.new(tr("Privacy & terms"), UiKit.GlyphButton.Kind.SECONDARY)
+	legal.id = "privacy_terms"
 	legal.font_size = 22
 	legal.position = Vector2(56, y + 238)
 	legal.size = Vector2(488, 62)
@@ -1258,17 +1340,21 @@ func _open_language() -> void:
 			UiKit.GlyphButton.Kind.PRIMARY if code == _save.lang else UiKit.GlyphButton.Kind.SECONDARY)
 		# Each name stays in its own language: never through tr().
 		b.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+		b.id = "language_" + (code if code != "" else "phone")
 		b.font_size = 24
 		b.position = Vector2(56 + (i % 2) * 250, 150 + (i / 2) * 84)
 		b.size = Vector2(238, 72)
 		b.pressed.connect(func():
 			_save.lang = code
 			_save.save_to_disk()
+			_online.track("setting", {"name": "language", "value": code if code != "" else "phone"})
+			_online.keep_events() # the scene starts over
 			apply_language(code)
 			# Every page was built in the old language: start the title over.
 			get_tree().reload_current_scene())
 		page.add_child(b)
 	var close := UiKit.GlyphButton.new(tr("Close"), UiKit.GlyphButton.Kind.SECONDARY)
+	close.id = "close"
 	close.position = Vector2(56, 170 + rows * 84)
 	close.size = Vector2(488, 80)
 	close.pressed.connect(func(): _language.visible = false)
@@ -1321,6 +1407,7 @@ func _open_daily() -> void:
 		page.add_child(st)
 
 	var run := UiKit.GlyphButton.new(tr("Run today's dusk"), UiKit.GlyphButton.Kind.PRIMARY)
+	run.id = "run_today_s_dusk"
 	run.font_size = 32
 	run.position = Vector2(56, 540)
 	run.size = Vector2(488, 112)
@@ -1329,6 +1416,7 @@ func _open_daily() -> void:
 		daily_pressed.emit())
 	page.add_child(run)
 	var close := UiKit.GlyphButton.new(tr("Close"), UiKit.GlyphButton.Kind.SECONDARY)
+	close.id = "close"
 	close.font_size = 28
 	close.position = Vector2(56, 662)
 	close.size = Vector2(488, 76)
@@ -1388,6 +1476,7 @@ func _open_glyphs() -> void:
 	var text := UiKit.wrapped("", UiKit.text_font(800), 26, UiKit.INK, Vector2(58, 848), 486, 70)
 	page.add_child(text)
 	var take := UiKit.GlyphButton.new(tr("Take"), UiKit.GlyphButton.Kind.PRIMARY)
+	take.id = "take"
 	take.font_size = 30
 	take.position = Vector2(56, 940)
 	take.size = Vector2(300, 100)
@@ -1395,6 +1484,7 @@ func _open_glyphs() -> void:
 	# Once a glyph is taken, its place offers the same again for an ad.
 	var twice: Array[UiKit.GlyphButton] = []
 	var close := UiKit.GlyphButton.new(tr("Close"), UiKit.GlyphButton.Kind.SECONDARY)
+	close.id = "close"
 	close.font_size = 28
 	close.position = Vector2(370, 940)
 	close.size = Vector2(174, 100)
@@ -1426,7 +1516,9 @@ func _open_glyphs() -> void:
 		# Six rows of four must end above the rule at 790 (the detail text below).
 		tile.position = Vector2(65 + (i % 4) * 124, 140 + (i / 4) * GLYPH_PITCH)
 		tile.size = Vector2(GLYPH_TILE, GLYPH_TILE)
-		tile.chosen.connect(func(): show.call(i))
+		tile.chosen.connect(func():
+			_online.track("glyph_view", {"id": d.id, "state": str(_save.glyphs.get(d.id, "locked"))})
+			show.call(i))
 		page.add_child(tile)
 		tiles.append(tile)
 	take.pressed.connect(func():
@@ -1436,7 +1528,7 @@ func _open_glyphs() -> void:
 				var paid := _save.claim_glyph(id)
 				if paid > 0:
 					_save.save_to_disk()
-					_online.track("glyph_claim", {"id": id})
+					_online.track("glyph_claim", {"id": id, "reward": paid})
 					_online.queue_sync()
 					t.state = "claimed"
 					t.queue_redraw()
@@ -1495,6 +1587,7 @@ func _open_offerings() -> void:
 	var take := UiKit.GlyphButton.new(
 		tr("Take today's gift") if ready else tr("Come back tomorrow"),
 		UiKit.GlyphButton.Kind.PRIMARY if ready else UiKit.GlyphButton.Kind.SECONDARY)
+	take.id = "take_gift" if ready else "come_back_tomorrow"
 	take.font_size = 30
 	take.position = Vector2(56, 596)
 	take.size = Vector2(488, 112)
@@ -1505,7 +1598,7 @@ func _open_offerings() -> void:
 			return
 		var got := _save.take_offering(today)
 		_save.save_to_disk()
-		_online.track("offering_take", {"reward": got})
+		_online.track("offering_take", {"reward": got, "day": _save.offering_day})
 		_online.queue_sync()
 		for d in days:
 			if d.state == "today":
@@ -1543,6 +1636,7 @@ func _open_ranks() -> void:
 	_ranks_body.size = Vector2(600, 1080)
 	page.add_child(_ranks_body)
 	var close := UiKit.GlyphButton.new(tr("Close"), UiKit.GlyphButton.Kind.SECONDARY)
+	close.id = "close"
 	close.font_size = 28
 	close.position = Vector2(56, 970)
 	close.size = Vector2(488, 84)
@@ -1558,6 +1652,7 @@ func _fill_ranks() -> void:
 	for i in RANK_BOARDS.size():
 		var b: Array = RANK_BOARDS[i]
 		var tab := UiKit.GlyphButton.new(tr(b[1]), UiKit.GlyphButton.Kind.PRIMARY if b[0] == _ranks_board else UiKit.GlyphButton.Kind.SECONDARY)
+		tab.id = "board_" + str(b[0])
 		tab.font_size = 22
 		tab.position = Vector2(56 + i * 124, 138)
 		tab.size = Vector2(116, 70)
@@ -1652,12 +1747,14 @@ func _open_account() -> void:
 	var status := UiKit.wrapped("", UiKit.text_font(800), 24, UiKit.CINNABAR, Vector2(58, 262), 486, 34)
 	page.add_child(status)
 	var save_name := UiKit.GlyphButton.new(tr("Save name"), UiKit.GlyphButton.Kind.PRIMARY)
+	save_name.id = "save_name"
 	save_name.font_size = 28
 	save_name.position = Vector2(56, 304)
 	save_name.size = Vector2(488, 96)
 	save_name.pressed.connect(func():
 		status.text = tr("Saving…")
 		var err := await _online.rename(field.text.strip_edges())
+		_online.track("rename", {"ok": err == ""})
 		status.text = err if err != "" else tr("Saved."))
 	page.add_child(save_name)
 	_rule(page, 426, 107)
@@ -1674,6 +1771,7 @@ func _open_account() -> void:
 			link = _apple_button()
 		else:
 			var google := UiKit.GlyphButton.new(tr("Sign in with Google"), UiKit.GlyphButton.Kind.PRIMARY)
+			google.id = "sign_in_with_google"
 			google.font_size = 26
 			link = google
 		link.position = Vector2(56, y)
@@ -1681,12 +1779,15 @@ func _open_account() -> void:
 		link.connect("pressed", func():
 			kept.text = tr("Asking %s…") % provider
 			var err := await _online.link_account()
+			_online.track("sign_in", {"method": provider.to_lower(),
+				"result": "failed" if err != "" else ("cancelled" if _online.is_guest() else "ok")})
 			if err == "" and not _online.is_guest():
 				_after_account_change()
 			else:
 				kept.text = err if err != "" else tr("Your progress lives on this phone. Sign in to keep it on any phone."))
 		page.add_child(link)
 		var email := UiKit.GlyphButton.new(tr("Use email"), UiKit.GlyphButton.Kind.SECONDARY)
+		email.id = "use_email"
 		email.font_size = 26
 		email.position = Vector2(56, y + 100)
 		email.size = Vector2(488, 80)
@@ -1695,6 +1796,7 @@ func _open_account() -> void:
 		y += 206
 	else:
 		var sign_out := UiKit.GlyphButton.new(tr("Sign out"), UiKit.GlyphButton.Kind.SECONDARY)
+		sign_out.id = "sign_out"
 		sign_out.font_size = 26
 		sign_out.position = Vector2(56, y)
 		sign_out.size = Vector2(488, 80)
@@ -1702,6 +1804,7 @@ func _open_account() -> void:
 			tr("Your progress is saved to your account first. Sign in again any time to get it back on this phone."),
 			tr("Sign out"), func():
 			kept.text = tr("Saving your progress…")
+			_online.track("sign_out")
 			var err := await _online.sign_out()
 			if err != "":
 				kept.text = err
@@ -1719,11 +1822,13 @@ func _open_account() -> void:
 	page.add_child(UiKit.wrapped(tr("Deleting your account removes your runs, ranks and cloud save from the server and starts this phone fresh."),
 		UiKit.text_font(800), 24, UiKit.INK, Vector2(58, y + 16), 486, 90))
 	var delete := UiKit.GlyphButton.new(tr("Delete account"), UiKit.GlyphButton.Kind.SECONDARY)
+	delete.id = "delete_account"
 	delete.font_size = 23
 	delete.position = Vector2(56, y + 134)
 	delete.size = Vector2(300, 84)
 	page.add_child(delete)
 	var close := UiKit.GlyphButton.new(tr("Close"), UiKit.GlyphButton.Kind.SECONDARY)
+	close.id = "close"
 	close.font_size = 26
 	close.position = Vector2(370, y + 134)
 	close.size = Vector2(174, 84)
@@ -1798,7 +1903,11 @@ class EyeToggle:
 func ask_for_push() -> void:
 	_confirm(tr("A word at dusk?"),
 		tr("When dusk falls and you haven't run yet, the Sunstone can remind you. Never at night, never more than once a day."),
-		tr("Remind me"), func(): push.turn_on(), tr("Not now"), func(): push.turn_off())
+		tr("Remind me"), func():
+			_online.track("push_ask", {"answer": "yes"})
+			push.turn_on(), tr("Not now"), func():
+			_online.track("push_ask", {"answer": "no"})
+			push.turn_off())
 
 ## Asks before something that can't be taken back: [title], a line of [text],
 ## and [yes] (the cinnabar button) or Cancel. [then] runs on yes.
@@ -1812,6 +1921,7 @@ func _confirm(title: String, text: String, yes: String, then: Callable, no := "C
 	_headline(page, title)
 	page.add_child(UiKit.wrapped(text, UiKit.text_font(800), 27, UiKit.INK, Vector2(58, 150), 486, 190))
 	var ok := UiKit.GlyphButton.new(yes, UiKit.GlyphButton.Kind.PRIMARY)
+	ok.id = "confirm_yes"
 	ok.position = Vector2(56, 362)
 	ok.size = Vector2(488, 100)
 	ok.pressed.connect(func():
@@ -1819,6 +1929,7 @@ func _confirm(title: String, text: String, yes: String, then: Callable, no := "C
 		then.call())
 	page.add_child(ok)
 	var cancel := UiKit.GlyphButton.new(tr(no), UiKit.GlyphButton.Kind.SECONDARY)
+	cancel.id = "confirm_no"
 	cancel.font_size = 28
 	cancel.position = Vector2(56, 474)
 	cancel.size = Vector2(488, 76)
@@ -1887,21 +1998,25 @@ func _open_email() -> void:
 	var note := UiKit.wrapped("", UiKit.text_font(800), 23, UiKit.CINNABAR, Vector2(58, 456), 486, 60)
 	page.add_child(note)
 	var sign_in := UiKit.GlyphButton.new(tr("Sign in"), UiKit.GlyphButton.Kind.PRIMARY)
+	sign_in.id = "sign_in"
 	sign_in.font_size = 28
 	sign_in.position = Vector2(56, 540)
 	sign_in.size = Vector2(488, 92)
 	page.add_child(sign_in)
 	var create := UiKit.GlyphButton.new(tr("Create account"), UiKit.GlyphButton.Kind.SECONDARY)
+	create.id = "create_account"
 	create.font_size = 26
 	create.position = Vector2(56, 644)
 	create.size = Vector2(488, 80)
 	page.add_child(create)
 	var forgot := UiKit.GlyphButton.new(tr("Forgot password?"), UiKit.GlyphButton.Kind.SECONDARY)
+	forgot.id = "forgot_password"
 	forgot.font_size = 21
 	forgot.position = Vector2(56, 738)
 	forgot.size = Vector2(300, 74)
 	page.add_child(forgot)
 	var back := UiKit.GlyphButton.new(tr("Back"), UiKit.GlyphButton.Kind.SECONDARY)
+	back.id = "back"
 	back.font_size = 24
 	back.position = Vector2(370, 738)
 	back.size = Vector2(174, 74)
@@ -1909,7 +2024,7 @@ func _open_email() -> void:
 	page.add_child(back)
 	var busy := [false]
 	# One request at a time; the keyboard goes away so the answer shows.
-	var run := func(waiting: String, work: Callable) -> void:
+	var run := func(how: String, waiting: String, work: Callable) -> void:
 		if busy[0]:
 			return
 		busy[0] = true
@@ -1919,14 +2034,15 @@ func _open_email() -> void:
 		note.text = waiting
 		var err: String = await work.call()
 		busy[0] = false
+		_online.track("sign_in", {"method": how, "result": "ok" if err == "" else "failed"})
 		if err != "":
 			note.text = err
 			return
 		_email.visible = false
 		_after_account_change()
-	sign_in.pressed.connect(func(): run.call(tr("Signing in…"),
+	sign_in.pressed.connect(func(): run.call("email", tr("Signing in…"),
 		func() -> String: return await _online.email_sign_in(email.text, password.text)))
-	create.pressed.connect(func(): run.call(tr("Creating your account…"),
+	create.pressed.connect(func(): run.call("new_email", tr("Creating your account…"),
 		func() -> String: return await _online.email_create(email.text, password.text)))
 	forgot.pressed.connect(func():
 		if busy[0]:
@@ -1974,12 +2090,14 @@ func _open_legal() -> void:
 	for i in docs.size():
 		var d: Array = docs[i]
 		var tab := UiKit.GlyphButton.new(tr(d[1]), UiKit.GlyphButton.Kind.SECONDARY)
+		tab.id = "legal_" + str(d[0])
 		tab.font_size = 18
 		tab.position = Vector2(56 + i * 120, 52)
 		tab.size = Vector2(114, 70)
 		tab.pressed.connect(func(): show.call(d[0]))
 		page.add_child(tab)
 	var close := UiKit.GlyphButton.new(tr("Close"), UiKit.GlyphButton.Kind.PRIMARY)
+	close.id = "close"
 	close.font_size = 24
 	close.position = Vector2(420, 52)
 	close.size = Vector2(124, 70)
@@ -2080,6 +2198,7 @@ var _preview_box: SubViewportContainer
 var _shop_free: UiKit.GlyphButton
 var _shop_try: UiKit.GlyphButton
 func _open_market() -> void:
+	_online.track("shop_open", {"shelf": market_tabs[_market_tab], "drops": _save.bank})
 	if _market:
 		_market.queue_free()
 	var m := _modal(1100)
@@ -2095,12 +2214,14 @@ func _open_market() -> void:
 		var col := i if i < 4 else i - 4
 		var tab := UiKit.GlyphButton.new(tr(market_tabs[i]),
 			UiKit.GlyphButton.Kind.PRIMARY if i == _market_tab else UiKit.GlyphButton.Kind.SECONDARY)
+		tab.id = "shelf_" + str(market_tabs[i]).to_lower()
 		tab.font_size = 19
 		tab.position = Vector2(56 + col * 124, 136 + row * 76)
 		tab.size = Vector2(116, 68)
 		tab.pressed.connect(func():
 			if _market_tab != i:
 				_market_tab = i
+				_online.track("shop_shelf", {"shelf": market_tabs[i]})
 				_fill_market())
 		page.add_child(tab)
 		_shop_tabs.append(tab)
@@ -2110,6 +2231,7 @@ func _open_market() -> void:
 	_market_body.size = Vector2(600, 1100)
 	page.add_child(_market_body)
 	var close := UiKit.GlyphButton.new(tr("Close"), UiKit.GlyphButton.Kind.SECONDARY)
+	close.id = "close"
 	close.font_size = 28
 	close.position = Vector2(56, 996)
 	close.size = Vector2(488, 80)
@@ -2262,12 +2384,14 @@ func _fill_shelf(body: Control, shelf: String) -> void:
 		var id: String = item.id
 		card.chosen.connect(func():
 			_shop_sel[shelf] = id
+			_online.track("item_view", {"id": id, "shelf": shelf, "owned": _owns_item(item)})
 			for k in cards:
 				cards[k].selected = k == id
 			_shop_choose(shelf))
 		grid.add_child(card)
 		cards[id] = card
 	_shop_action = UiKit.GlyphButton.new("", UiKit.GlyphButton.Kind.PRIMARY)
+	_shop_action.id = "shop_action"
 	_shop_action.font_size = 28
 	_shop_action.position = Vector2(56, 892)
 	_shop_action.size = Vector2(488, 92)
@@ -2351,6 +2475,7 @@ func _shop_act(shelf: String) -> void:
 		var dp := Shop.drops_price(item)
 		if dp > 0:
 			if not _save.buy_item(item.id, dp):
+				_online.track("too_few_drops", {"id": item.id, "drops": dp, "held": _save.bank})
 				_market_note.text = tr("Not enough sun-drops yet.")
 				return
 			_online.track("market_buy", {"id": item.id, "shelf": shelf, "drops": dp})
@@ -2373,6 +2498,7 @@ func _shop_act(shelf: String) -> void:
 	_refresh_title()
 
 func _process(delta: float) -> void:
+	_watch_screen(delta)
 	if _preview_runner and is_instance_valid(_preview_runner):
 		_preview_runner.rotation.y += delta * 0.6
 		_preview_runner.animate(delta, 0.0)
@@ -2398,14 +2524,16 @@ func _fill_boosts(body: Control) -> void:
 		btn.position = Vector2(384, y + 40)
 		btn.size = Vector2(160, 76)
 		var id: String = b.id
+		btn.id = "buy_" + id
 		btn.pressed.connect(func():
 			if _save.buy_boost(id, cost):
 				_save.save_to_disk()
-				_online.track("boost_buy", {"id": id})
+				_online.track("boost_buy", {"id": id, "drops": cost})
 				_online.queue_sync()
 				_fill_market()
 				_refresh_title()
 			else:
+				_online.track("too_few_drops", {"id": id, "drops": cost, "held": _save.bank})
 				_market_note.text = tr("Not enough sun-drops yet."))
 		body.add_child(btn)
 		if _ads.offers() and _save.ads_left("free_boost", FREE_BOOSTS_A_DAY, MayaCalendar.today_local()) > 0:
@@ -2442,6 +2570,7 @@ func _fill_pass(body: Control) -> void:
 		body.add_child(UiKit.wrapped(tr("The Pass is yours. Everything above is open on every phone you sign in on."),
 			UiKit.text_font(800), 24, UiKit.INK, Vector2(58, y), 486, 90))
 		var manage := UiKit.GlyphButton.new(tr("Manage in Google Play"), UiKit.GlyphButton.Kind.SECONDARY)
+		manage.id = "manage_in_google_play"
 		manage.font_size = 22
 		manage.position = Vector2(56, y + 110)
 		manage.size = Vector2(488, 70)
@@ -2470,6 +2599,7 @@ func _fill_pass(body: Control) -> void:
 		btn.position = Vector2(384, y + 6)
 		btn.size = Vector2(160, 70)
 		var id: String = plan.id
+		btn.id = "pass_" + id
 		btn.pressed.connect(func():
 			_market_note.text = tr("Opening the store…")
 			_store.buy_pass(id))
@@ -2502,6 +2632,7 @@ func _fill_treasury(body: Control) -> void:
 		btn.position = Vector2(384, y + 6)
 		btn.size = Vector2(160, 66)
 		var id: String = p.id
+		btn.id = "buy_" + id
 		if not owned:
 			btn.pressed.connect(func():
 				_market_note.text = tr("Opening the store…")
@@ -2509,6 +2640,7 @@ func _fill_treasury(body: Control) -> void:
 		body.add_child(btn)
 		y += 104.0
 	var restore := UiKit.GlyphButton.new(tr("Restore purchases"), UiKit.GlyphButton.Kind.SECONDARY)
+	restore.id = "restore_purchases"
 	restore.font_size = 22
 	restore.position = Vector2(56, 872)
 	restore.size = Vector2(488, 62)
@@ -2539,18 +2671,22 @@ func _fill_charms(body: Control) -> void:
 		if tier >= costs.size():
 			var by_pass := _save.has_pass() and _save.charm_bought(ch.id) < costs.size()
 			btn = UiKit.GlyphButton.new(tr("By the Pass") if by_pass else tr("Complete"), UiKit.GlyphButton.Kind.SECONDARY)
+			btn.id = "charm_complete"
 		else:
 			var cost: int = costs[tier]
 			btn = UiKit.GlyphButton.new(UiKit.thousands(cost),
 				UiKit.GlyphButton.Kind.PRIMARY if _save.bank >= cost else UiKit.GlyphButton.Kind.SECONDARY)
 			var id: String = ch.id
+			btn.id = "buy_" + id
 			btn.pressed.connect(func():
 				if _save.buy_charm(id):
 					_save.save_to_disk()
-					_online.track("market_buy", {"id": id, "tier": _save.charm_tier(id)})
+					_online.track("market_buy", {"id": id, "shelf": "Charms", "tier": _save.charm_tier(id), "drops": cost})
 					_online.queue_sync()
 					_fill_market()
-					_refresh_title())
+					_refresh_title()
+				else:
+					_online.track("too_few_drops", {"id": id, "drops": cost, "held": _save.bank}))
 		btn.font_size = 26
 		btn.position = Vector2(384, y + 104)
 		btn.size = Vector2(160, 72)
@@ -2586,6 +2722,7 @@ signal _offer_answer(watch: bool)
 func show_reward_offer(reward: int) -> bool:
 	var m := _modal(560, 0.5)
 	var layer: Control = m[0]
+	_gift = layer
 	var page: UiKit.Page = m[1]
 	page.seed = 127
 	_headline(page, tr("The temple's gift"))
@@ -2598,26 +2735,30 @@ func show_reward_offer(reward: int) -> bool:
 	ring.size = Vector2(130, 130)
 	page.add_child(ring)
 	var watch := UiKit.GlyphButton.new(tr("Watch ad: +%d") % reward, UiKit.GlyphButton.Kind.PRIMARY)
+	watch.id = "ad_gift"
+	_count_offer(watch, "gift")
 	watch.plays_ad = true
 	watch.font_size = 28
 	watch.position = Vector2(56, 330)
 	watch.size = Vector2(488, 100)
 	page.add_child(watch)
 	var no := UiKit.GlyphButton.new(tr("No thanks"), UiKit.GlyphButton.Kind.SECONDARY)
+	no.id = "no_thanks"
 	no.font_size = 30
 	no.position = Vector2(56, 444)
 	no.size = Vector2(488, 96)
 	page.add_child(no)
 	var answered := [false]
-	var answer := func(yes: bool) -> void:
+	var answer := func(yes: bool, how: String) -> void:
 		if answered[0]:
 			return
 		answered[0] = true
+		_online.track("gift_answer", {"answer": how})
 		layer.queue_free()
 		_offer_answer.emit(yes)
-	watch.pressed.connect(func(): answer.call(true))
-	no.pressed.connect(func(): answer.call(false))
-	ring.expired.connect(func(): answer.call(true))
+	watch.pressed.connect(func(): answer.call(true, "watch"))
+	no.pressed.connect(func(): answer.call(false, "no"))
+	ring.expired.connect(func(): answer.call(true, "waited"))
 	page.open()
 	return await _offer_answer
 
@@ -2648,12 +2789,17 @@ func show_second_wind(cost: int, held: int) -> void:
 	var can_pay := held >= cost
 	var by_ad := _ads.offers() and cost > 0
 	var rise := UiKit.GlyphButton.new(tr("Rise again") if cost == 0 else tr("Rise for %d") % cost, UiKit.GlyphButton.Kind.PRIMARY)
+	rise.id = "rise"
 	rise.font_size = 24 if by_ad else 30
 	rise.position = Vector2(56, 446 if by_ad else 342)
 	rise.size = Vector2(238 if by_ad else 488, 92 if by_ad else 108)
 	rise.visible = can_pay
 	page.add_child(rise)
 	var watch := UiKit.GlyphButton.new(tr("Watch ad: rise again"), UiKit.GlyphButton.Kind.PRIMARY)
+	watch.id = "watch_ad_rise_again"
+	watch.id = "ad_second_wind"
+	if by_ad:
+		_count_offer(watch, "second_wind")
 	watch.plays_ad = true
 	watch.font_size = 30
 	watch.position = Vector2(56, 336)
@@ -2661,6 +2807,7 @@ func show_second_wind(cost: int, held: int) -> void:
 	watch.visible = by_ad
 	page.add_child(watch)
 	var no := UiKit.GlyphButton.new(tr("Let it end"), UiKit.GlyphButton.Kind.SECONDARY)
+	no.id = "let_it_end"
 	no.font_size = 26
 	no.position = Vector2(56, 460)
 	no.size = Vector2(488, 80)
@@ -2730,6 +2877,7 @@ static func duration_text(seconds: float) -> String:
 ## hidden and the game's name along the foot, as a picture, with a line
 ## about the run and where to get the game.
 func _share_run(metres: int, night_line: String, page: Control, buttons: Array) -> void:
+	_online.track("share_run", {"distance": metres})
 	for b in buttons:
 		b.visible = false
 	# The card: the page down to its rule, the name strip right under it.
@@ -2862,6 +3010,7 @@ func _open_howto() -> void:
 	scroll.get_v_scroll_bar().value_changed.connect(func(v: float):
 		more.visible = v < y - scroll.size.y - 40.0)
 	var done := UiKit.GlyphButton.new(tr("Got it"), UiKit.GlyphButton.Kind.PRIMARY)
+	done.id = "got_it"
 	done.position = Vector2(56, height - 116)
 	done.size = Vector2(488, 96)
 	done.pressed.connect(func(): _howto.visible = false)
@@ -2985,6 +3134,7 @@ func _open_records() -> void:
 		page.add_child(t)
 		y += 96.0
 	var done := UiKit.GlyphButton.new(tr("Done"), UiKit.GlyphButton.Kind.PRIMARY)
+	done.id = "done"
 	done.position = Vector2(56, y + 24)
 	done.size = Vector2(488, 104)
 	done.pressed.connect(func(): _records.visible = false)
@@ -3079,11 +3229,13 @@ func show_results(cause: String, metres: int, drop_count: int, best: int, is_bes
 	_rule(page, 460, 23)
 
 	var again := UiKit.GlyphButton.new(tr("Run again"), UiKit.GlyphButton.Kind.PRIMARY)
+	again.id = "run_again"
 	again.position = Vector2(56, 484 + below)
 	again.size = Vector2(508, 116)
 	again.pressed.connect(func(): again_pressed.emit())
 	page.add_child(again)
 	var home := UiKit.GlyphButton.new(tr("Home"), UiKit.GlyphButton.Kind.SECONDARY)
+	home.id = "home"
 	home.font_size = 30
 	home.position = Vector2(56, 614 + below)
 	home.size = Vector2(508, 96)
@@ -3093,6 +3245,7 @@ func show_results(cause: String, metres: int, drop_count: int, best: int, is_bes
 		# Share the run: Home steps aside for it.
 		home.size = Vector2(316, 96)
 		var share := UiKit.GlyphButton.new(tr("Share"), UiKit.GlyphButton.Kind.SECONDARY)
+		share.id = "share"
 		share.font_size = 30
 		share.position = Vector2(384, 614 + below)
 		share.size = Vector2(180, 96)

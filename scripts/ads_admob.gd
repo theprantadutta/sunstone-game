@@ -8,6 +8,7 @@ extends Node
 ##   gitignored res://ads_config.json, per platform.
 
 signal rewarded_ready_changed(ready: bool)
+signal happened(event: String, props: Dictionary)
 
 ## Google's public test units — safe to load as often as you like.
 const TEST_UNITS := {
@@ -27,6 +28,7 @@ const TEST_UNITS := {
 const LIVE_CONFIG := "res://ads_config.json"
 
 var no_ads := false
+var showing := false ## a full-screen ad covers the game
 var _live := {}
 var _started := false
 var _ready_to_load := false
@@ -84,7 +86,31 @@ func privacy_options_required() -> bool:
 	var status := UserMessagingPlatform.consent_information.get_privacy_options_requirement_status()
 	return status == ConsentInformation.PrivacyOptionsRequirementStatus.REQUIRED
 
+## Counts what an ad does while it's up: seen, tapped, and what it paid (the
+## network's own estimate, in millionths of [currency]).
+func _count(ad: Variant, callbacks: FullScreenContentCallback, format: String, placement: String) -> void:
+	var network := "unknown"
+	var info: ResponseInfo = ad.get_response_info()
+	if info and info.loaded_adapter_response_info:
+		network = info.loaded_adapter_response_info.ad_source_name
+	callbacks.on_ad_impression = func() -> void:
+		happened.emit("ad_show", {"format": format, "placement": placement, "network": network})
+	callbacks.on_ad_clicked = func() -> void:
+		happened.emit("ad_tap", {"format": format, "placement": placement, "network": network})
+	ad.on_ad_paid = func(value: AdValue) -> void:
+		happened.emit("ad_revenue", {"micros": value.value_micros, "currency": value.currency_code,
+			"network": network, "format": format, "placement": placement})
+
+var _failed := {} ## formats whose failure to load was already told this session
+func _load_failed(format: String, e: LoadAdError) -> void:
+	print("[ads] %s failed to load: %s" % [format, e.message])
+	if not _failed.has(format):
+		_failed[format] = true
+		happened.emit("ad_failed", {"format": format, "code": e.code, "message": e.message.left(100)})
+
 func _init_sdk() -> void:
+	happened.emit("ad_consent", {"status": str(ConsentInformation.ConsentStatus.find_key(
+		UserMessagingPlatform.consent_information.get_consent_status())).to_lower()})
 	# Never request ads while consent is still required and not given.
 	if UserMessagingPlatform.consent_information.get_consent_status() == ConsentInformation.ConsentStatus.REQUIRED:
 		return
@@ -97,7 +123,7 @@ func _init_sdk() -> void:
 	MobileAds.initialize(on_init)
 
 ## Shows a full-screen ad that can pay a reward; returns how it ended.
-func _show_paying(ad: Variant, placement: String) -> Ads.Result:
+func _show_paying(ad: Variant, format: String, placement: String) -> Ads.Result:
 	var outcome := {"result": Ads.Result.SKIPPED}
 	var done := [false]
 	var callbacks := FullScreenContentCallback.new()
@@ -105,14 +131,17 @@ func _show_paying(ad: Variant, placement: String) -> Ads.Result:
 	callbacks.on_ad_failed_to_show_full_screen_content = func(_e: AdError) -> void:
 		outcome.result = Ads.Result.UNAVAILABLE
 		done[0] = true
+	_count(ad, callbacks, format, placement)
 	ad.full_screen_content_callback = callbacks
 	var listener := OnUserEarnedRewardListener.new()
 	listener.on_user_earned_reward = func(_item: RewardedItem) -> void: outcome.result = Ads.Result.EARNED
+	showing = true
 	ad.show(listener)
 	while not done[0]:
 		await get_tree().process_frame
+	showing = false
 	ad.destroy()
-	print("[ads] %s: %s" % [placement, Ads.Result.keys()[outcome.result]])
+	print("[ads] %s %s: %s" % [format, placement, Ads.Result.keys()[outcome.result]])
 	return outcome.result
 
 # ----------------------------------------------------------------- rewarded
@@ -130,7 +159,7 @@ func show_rewarded(placement: String) -> Ads.Result:
 	var ad := _rewarded
 	_rewarded = null
 	rewarded_ready_changed.emit(false)
-	var result := await _show_paying(ad, "rewarded " + placement)
+	var result := await _show_paying(ad, "rewarded", placement)
 	load_rewarded()
 	return result
 
@@ -148,7 +177,7 @@ func load_rewarded() -> void:
 		rewarded_ready_changed.emit(true)
 	cb.on_ad_failed_to_load = func(e: LoadAdError) -> void:
 		_rewarded_busy = false
-		print("[ads] rewarded failed to load: %s" % e.message)
+		_load_failed("rewarded", e)
 		if _rewarded_retry:
 			return
 		_rewarded_retry = true
@@ -172,7 +201,7 @@ func show_rewarded_interstitial() -> bool:
 		return false
 	var ad := _rewarded_interstitial
 	_rewarded_interstitial = null
-	var result := await _show_paying(ad, "rewarded interstitial")
+	var result := await _show_paying(ad, "rewarded_interstitial", "gift")
 	_load_rewarded_interstitial()
 	return result == Ads.Result.EARNED
 
@@ -183,12 +212,16 @@ func show_interstitial() -> void:
 	_interstitial = null
 	var callbacks := FullScreenContentCallback.new()
 	callbacks.on_ad_dismissed_full_screen_content = func() -> void:
+		showing = false
 		ad.destroy()
 		_load_interstitial()
 	callbacks.on_ad_failed_to_show_full_screen_content = func(_e: AdError) -> void:
+		showing = false
 		ad.destroy()
 		_load_interstitial()
+	_count(ad, callbacks, "interstitial", "between_runs")
 	ad.full_screen_content_callback = callbacks
+	showing = true
 	ad.show()
 
 func _load_interstitial() -> void:
@@ -199,7 +232,7 @@ func _load_interstitial() -> void:
 	var cb := InterstitialAdLoadCallback.new()
 	cb.on_ad_loaded = func(ad: InterstitialAd) -> void: _interstitial = ad
 	cb.on_ad_failed_to_load = func(e: LoadAdError) -> void:
-		print("[ads] interstitial failed to load: %s" % e.message)
+		_load_failed("interstitial", e)
 		get_tree().create_timer(60.0).timeout.connect(_load_interstitial)
 	_interstitial_loader.load(_unit("interstitial"), AdRequest.new(), cb)
 
@@ -211,6 +244,6 @@ func _load_rewarded_interstitial() -> void:
 	var cb := RewardedInterstitialAdLoadCallback.new()
 	cb.on_ad_loaded = func(ad: RewardedInterstitialAd) -> void: _rewarded_interstitial = ad
 	cb.on_ad_failed_to_load = func(e: LoadAdError) -> void:
-		print("[ads] rewarded interstitial failed to load: %s" % e.message)
+		_load_failed("rewarded_interstitial", e)
 		get_tree().create_timer(60.0).timeout.connect(_load_rewarded_interstitial)
 	_ri_loader.load(_unit("rewarded_interstitial"), AdRequest.new(), cb)

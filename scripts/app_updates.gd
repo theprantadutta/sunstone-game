@@ -14,6 +14,7 @@ extends Node
 ## Builds not installed from Play (debug, sideloaded) hear "nothing new".
 
 signal downloaded ## an update waits for a restart
+signal happened(event: String, props: Dictionary) ## for our analytics
 
 const OFFER_FILE := "user://update_offered"
 
@@ -29,7 +30,9 @@ func _ready() -> void:
 	_plugin = Engine.get_singleton("SunstoneGoogleSignIn")
 	_plugin.connect("update_checked", _on_checked)
 	_plugin.connect("update_downloaded", _on_downloaded)
-	_plugin.connect("update_failed", func(reason: String): print("[update] %s" % reason))
+	_plugin.connect("update_failed", func(reason: String):
+		print("[update] %s" % reason)
+		happened.emit("update", {"step": "failed", "reason": reason.left(80)}))
 	_plugin.call("checkUpdate")
 
 ## The server's oldest playable build: below it, the update is required.
@@ -54,6 +57,7 @@ func _decide() -> void:
 	var required: bool = (_min_build > 0 and code < _min_build) or int(_info.priority) >= 4
 	if required and _info.immediate:
 		_started = bool(_plugin.call("startUpdate", true))
+		happened.emit("update", {"step": "required"})
 		return
 	if not _info.flexible:
 		return
@@ -66,7 +70,9 @@ func _decide() -> void:
 	if f:
 		f.store_string(today)
 	_started = bool(_plugin.call("startUpdate", false))
+	happened.emit("update", {"step": "offered"})
 
 func _on_downloaded() -> void:
 	is_ready = true
+	happened.emit("update", {"step": "downloaded"})
 	downloaded.emit()

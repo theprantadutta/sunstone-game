@@ -24,6 +24,8 @@ const DEV_BASE := "http://192.168.0.141:8395"
 const PROD_BASE := "https://sunstone.pranta.dev"
 const STATE_PATH := "user://online.json"
 const OUTBOX_PATH := "user://outbox.json"
+const EVENTS_PATH := "user://events.json"
+const MAX_EVENTS := 500 ## kept while the server can't be reached
 const ANDROID_PACKAGE := "com.pranta.sunstone"
 const IOS_BUNDLE_ID := "com.pranta.sunstone"
 ## The Firebase project's OAuth *web* client — public, and what Google
@@ -43,7 +45,10 @@ var firebase: Firebase ## Analytics + Crashlytics: gets every tracked event and 
 var _api_key := ""
 var _state := {} ## refresh_token, jwt, jwt_exp, player, save_revision, links
 var _outbox: Array = []
-var _events: Array = []
+var _events: Array = [] ## analytics waiting to be sent
+var _sending_events := false
+static var _session := "" ## names this launch of the app on its events
+static var _client := "" ## the X-Sunstone-Client header, made once
 var _busy_session := false
 var _save: SaveData
 var _sync_pending := false
@@ -53,6 +58,8 @@ var _apple_auth = null ## ASAuthorizationController (GodotApplePlugins), kept al
 func _ready() -> void:
 	if FileAccess.file_exists("user://api_base"):
 		base_url = FileAccess.get_file_as_string("user://api_base").strip_edges()
+	if _session == "":
+		_session = _uuid().left(8)
 	_api_key = _read_api_key()
 	_state = _read_json(STATE_PATH, {})
 	# Older builds kept only the Google email (or an Apple label).
@@ -62,6 +69,9 @@ func _ready() -> void:
 		_state.erase("apple_label")
 	var ob: Variant = _read_json(OUTBOX_PATH, [])
 	_outbox = ob if ob is Array else []
+	# Events the last launch couldn't send, before this one's.
+	var ev: Variant = _read_json(EVENTS_PATH, [])
+	_events = ev if ev is Array else []
 	player = _state.get("player", {})
 	var flush := Timer.new()
 	flush.wait_time = 30.0
@@ -72,14 +82,20 @@ func _ready() -> void:
 ## Starts the session and the first save sync. Call once at launch.
 func start(save: SaveData) -> void:
 	_save = save
+	_load_config() # needs no session: it can be here before the title is
 	if await ensure_session():
-		var c := await api(HTTPClient.METHOD_GET, "/config")
-		if c.code == 200 and c.body is Dictionary:
-			config = c.body
-			config_loaded.emit(config)
 		await sync_save()
 		await _flush_outbox()
 		await _refresh_links() # e.g. a sign-in method added from another phone
+
+func _load_config() -> void:
+	var c := await _http(HTTPClient.METHOD_GET, base_url + "/api/v1/config", null, [])
+	if c.code != 200:
+		await get_tree().create_timer(5.0).timeout
+		c = await api(HTTPClient.METHOD_GET, "/config")
+	if c.code == 200 and c.body is Dictionary:
+		config = c.body
+		config_loaded.emit(config)
 
 # ----------------------------------------------------------------- session
 
@@ -211,6 +227,8 @@ func delete_account() -> bool:
 	player = {}
 	if firebase:
 		firebase.set_user("")
+	_events.clear() # deleted means these too
+	keep_events()
 	_outbox.clear()
 	_write_state()
 	_write_json(OUTBOX_PATH, _outbox)
@@ -398,6 +416,7 @@ func sign_out() -> String:
 		await api(HTTPClient.METHOD_POST, "/push/device/forget", {"token": push_token})
 		if FileAccess.file_exists(Push.SENT_PATH):
 			DirAccess.remove_absolute(Push.SENT_PATH)
+	await _flush_events() # theirs, not the next guest's
 	print("[online] signed out")
 	_state = {}
 	player = {}
@@ -525,25 +544,54 @@ func sync_save() -> bool:
 func track(event: String, props := {}) -> void:
 	if firebase:
 		firebase.event(event, props)
-	_events.append({"name": event, "at": Time.get_datetime_string_from_system(true) + "Z", "props": props})
+	_events.append({"name": event, "at": Time.get_datetime_string_from_system(true) + "Z", "props": props,
+		"session": _session, "version": _version()})
 	if _events.size() >= 20:
 		_flush_events()
 
 ## Sends what's queued now (the app is going to the background, and may not
 ## come back before the 30 s timer).
 func flush_now() -> void:
+	keep_events()
 	_flush_events()
 
+## Writes what's still waiting to disk, so nothing is lost if the app is
+## closed before it's sent. The next launch sends it.
+func keep_events() -> void:
+	_write_json(EVENTS_PATH, _events)
+
 func _flush_events() -> void:
-	if _events.is_empty() or _state.get("jwt", "") == "":
+	if _sending_events or _events.is_empty() or _state.get("jwt", "") == "":
 		return
-	var batch := _events.slice(0, 50)
-	_events = _events.slice(50)
-	var res := await api(HTTPClient.METHOD_POST, "/events", batch)
-	if res.code == 0:
-		_events = batch + _events # keep them for the next try
-		if _events.size() > 200:
-			_events = _events.slice(_events.size() - 200)
+	_sending_events = true
+	while not _events.is_empty():
+		var batch := _events.slice(0, 50)
+		var res := await api(HTTPClient.METHOD_POST, "/events", batch)
+		if res.code == 0 or res.code == 401 or res.code == 429 or res.code >= 500:
+			break # keep them for the next try
+		_events = _events.slice(batch.size()) # new ones may have joined at the end
+		if FileAccess.file_exists(EVENTS_PATH):
+			keep_events()
+	if _events.size() > MAX_EVENTS:
+		_events = _events.slice(_events.size() - MAX_EVENTS)
+	_sending_events = false
+
+static func _version() -> String:
+	return str(ProjectSettings.get_setting("application/config/version", ""))
+
+## Which game and phone is calling, for the dashboard (sunstone-api
+## Common/ClientInfo.cs reads it).
+static func _client_header() -> String:
+	if _client == "":
+		var parts := {"v": _version(), "b": ProjectSettings.get_setting("application/config/build", 0),
+			"p": OS.get_name().to_lower(), "d": OS.get_model_name(), "o": OS.get_version(),
+			"l": TranslationServer.get_locale(), "s": _session}
+		var odd := RegEx.create_from_string("[^A-Za-z0-9 ._,()+/-]") # a header is plain ASCII
+		var out: PackedStringArray = []
+		for k in parts:
+			out.append("%s=%s" % [k, odd.sub(str(parts[k]), "", true).left(60)])
+		_client = "X-Sunstone-Client: " + ";".join(out)
+	return _client
 
 # ----------------------------------------------------------------- plumbing
 
@@ -553,6 +601,8 @@ func _http(method: int, url: String, body: Variant, headers: Array) -> Dictionar
 	req.timeout = 12.0
 	add_child(req)
 	var h := PackedStringArray(headers)
+	if url.begins_with(base_url):
+		h.append(_client_header())
 	var payload := ""
 	if body != null:
 		h.append("Content-Type: application/json")

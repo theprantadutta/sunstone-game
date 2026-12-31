@@ -47,12 +47,15 @@ class AndroidExport:
 			"com.google.firebase:firebase-crashlytics-ndk:19.3.0",
 		])
 
-	## Debug exports start with Analytics and Crashlytics off (the game also
-	## switches them off), so testing never reaches Firebase.
+	## The game names its own screens (Firebase.standard), so Analytics mustn't
+	## also report Godot's one Android activity as a screen. Debug exports start
+	## with Analytics and Crashlytics off (the game also switches them off), so
+	## testing never reaches Firebase.
 	func _get_android_manifest_application_element_contents(_platform: EditorExportPlatform, debug: bool) -> String:
+		var screens := "<meta-data android:name=\"google_analytics_automatic_screen_reporting_enabled\" android:value=\"false\" />\n"
 		if not debug:
-			return ""
-		return "<meta-data android:name=\"firebase_analytics_collection_deactivated\" android:value=\"true\" />
+			return screens
+		return screens + "<meta-data android:name=\"firebase_analytics_collection_deactivated\" android:value=\"true\" />
 " 			+ "<meta-data android:name=\"firebase_crashlytics_collection_enabled\" android:value=\"false\" />
 "
 

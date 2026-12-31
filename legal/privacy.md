@@ -2,7 +2,7 @@
 
 Sunstone: Dusk Run ("the game") is made by Pranta Dutta. This policy says what the game collects, why, and how to have it deleted.
 
-Last updated: 10 November 2026.
+Last updated: 31 December 2026.
 
 ## What the game collects
 
@@ -14,9 +14,9 @@ Last updated: 10 November 2026.
 
 **Your progress.** Your save (records, glyphs, sun-drops, what you've bought with them, settings) is stored on our server so you can restore it on a new phone.
 
-**How the game is played.** Small events such as "the game was opened", "a run started", "a glyph was claimed" or "a purchase was made", with the time. They go to our server and to Google Firebase Analytics, which also records basic device information (model, Android version, country, an app-instance ID) and how long the game is used. They help us see where new players get stuck and improve the game. They don't include your name or email; Analytics knows your account only by its random ID.
+**How the game is played.** Small events such as "the game was opened", "a run started", "a screen was opened", "a button was tapped", "a setting was changed", "an ad was shown" or "a purchase was made", with the time. They go to our server and to Google Firebase Analytics. Our server keeps them with your account, together with your device model, Android or iOS version, language, country (worked out from your connection; we don't store your IP address) and game version. Firebase Analytics also records basic device information (model, Android version, country, an app-instance ID) and how long the game is used. All this helps us see where players get stuck, fix problems and improve the game. The events don't include your name or email; Analytics knows your account only by its random ID.
 
-**Crashes and errors.** If the game crashes or hits an error, Google Firebase Crashlytics sends a report: what went wrong and where in the game's code, the device model, Android version and free memory, and your account's random ID. It is used only to fix bugs.
+**Crashes and errors.** If the game crashes or hits an error, Google Firebase Crashlytics sends a report: what went wrong and where in the game's code, the device model, Android version and free memory, and your account's random ID. Our own server also receives the text of errors in the game's code. These are used only to fix bugs.
 
 **Purchases.** If you buy something, Google Play or Apple's App Store handles the payment. We receive the product and the store's proof of purchase (an order number and purchase token from Google, or a signed transaction from Apple), which we check so the item is granted once. We never see your payment details.
 
@@ -24,7 +24,7 @@ Last updated: 10 November 2026.
 
 **Ads.** The game shows ads through Google AdMob. AdMob may collect your device's advertising ID, IP address and device information to show ads and measure them. Where the law requires it, the game asks for your consent before any ad is shown, and you can change your choice later under Settings, Ad privacy. On iPhone and iPad, the advertising ID is only used if you allow tracking when iOS asks. See Google's policy at https://policies.google.com/technologies/partner-sites.
 
-The game does not collect your contacts, location, photos or files.
+The game does not collect your contacts, precise location, photos or files.
 
 ## How it's used and shared
 

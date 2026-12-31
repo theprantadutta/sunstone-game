@@ -239,13 +239,20 @@ func _ready() -> void:
 	add_child(online)
 	online.firebase = Firebase.new()
 	add_child(online.firebase)
+	online.firebase.error_caught.connect(func(message: String, where: String):
+		online.track("game_error", {"where": where, "message": message, "screen": ui.screen if ui else ""}))
 	ads = Ads.new()
 	add_child(ads)
+	ads.happened.connect(online.track)
 	store = Store.new()
 	add_child(store)
 	updates = AppUpdates.new()
 	add_child(updates)
+	updates.happened.connect(online.track)
 	online.config_loaded.connect(func(c: Dictionary):
+		ads.offers_on = c.get("adOffers", true)
+		ads.first_runs_free = int(c.get("adFreeRuns", 3))
+		ads.min_gap_seconds = float(c.get("adMinGapSeconds", 180))
 		ads.configure(c.get("adsEnabled", false) or _dev_ads, int(c.get("interstitialEveryRuns", 4)), save.has_entitlement("no_ads"))
 		updates.set_min_build(int(c.get("minBuild", 0)))
 		# The server may switch a seasonal event on or off.
@@ -313,9 +320,11 @@ func _ready() -> void:
 	ui.set_flare_cost(FLARE_COST + 0.03)
 	_boot_lap("UI")
 	store.products_changed.connect(func():
-		ads.no_ads = save.has_entitlement("no_ads"))
+		ads.no_ads = save.has_entitlement("no_ads")
+		_describe_player())
 	# Signed in to another account (or linked one): what it owns, its looks.
 	online.account_changed.connect(func():
+		_describe_player()
 		store.restore_owned()
 		ads.no_ads = save.has_entitlement("no_ads")
 		if state == State.TITLE:
@@ -330,6 +339,7 @@ func _ready() -> void:
 	# Queued now, sent once the guest session exists.
 	save.launches += 1
 	save.save_to_disk()
+	_describe_player()
 	online.track("app_open", {"launches": save.launches, "runs": save.runs,
 		"version": str(ProjectSettings.get_setting("application/config/version", ""))})
 	online.start(save)
@@ -357,9 +367,14 @@ func _ready() -> void:
 ## straight into their first run, where the lessons teach each swipe. Most
 ## first launches used to stop at the title without pressing Run.
 const FIRST_RUN_BEAT := 0.7 ## seconds on the title first, to see the wordmark
+var _left_at := 0.0 ## when the player last left the app; 0 while they're here
+var _back_ms := 0 ## and came back (ticks)
+var _run_frames := 0 ## frames drawn this run, and how long they took: its fps
+var _run_ms := 0.0
 var _first_run_armed := false ## a touch on the title before the beat cancels it
 
 func _launch() -> void:
+	# (Taps, screens and errors are tracked where they happen; see GameUI.SCREENS.)
 	var first := save.runs == 0 and not (_shots or _video or _tour or _autopilot)
 	_first_run_armed = first
 	await ui.play_splash()
@@ -368,11 +383,33 @@ func _launch() -> void:
 	if not first:
 		return
 	await _wait(FIRST_RUN_BEAT)
-	if _first_run_armed and state == State.TITLE and daily_key == "" and not ui.page_open():
+	if _first_run_armed and online.config.get("firstRunAuto", true) and state == State.TITLE and daily_key == "" and not ui.page_open():
 		_first_run_armed = false
 		online.track("first_run_auto", {})
 		_start_run()
 	_first_run_armed = false
+
+## What kind of player this is, on every Analytics event and crash report.
+func _describe_player() -> void:
+	online.firebase.describe({
+		"account": "guest" if online.is_guest() else "signed_in",
+		"payer": "patron" if save.entitlements.has("patron") else ("no_ads" if save.entitlements.has("no_ads") else "no"),
+		"sunstone_pass": "yes" if save.has_pass() else "no",
+		"runs_band": _band(save.runs, [0, 1, 3, 10, 30, 100]),
+		"best_band": _band(save.best, [0, 250, 500, 1000, 2000, 5000]),
+		"game_language": TranslationServer.get_locale(),
+		"battery_saver": "on" if save.saver else "off",
+		"runner": save.character,
+		"season": Themes.event_id() if Themes.event_id() != "" else "none",
+	})
+
+## Which step of [steps] a number has reached: 12 in [0, 1, 3, 10, 30] is "10+".
+static func _band(n: int, steps: Array) -> String:
+	var at := 0
+	for v: int in steps:
+		if n >= v:
+			at = v
+	return "%d+" % at
 
 ## Debug builds log where the launch goes ("[boot] ..." in logcat).
 func _boot_lap(what: String) -> void:
@@ -535,7 +572,10 @@ func _start_run() -> void:
 	if save.boosts("dash") > 0 and daily_key == "" and not _shots and not _tour and not _autopilot:
 		ui.show_dash(save.boosts("dash"))
 		get_tree().create_timer(3.5).timeout.connect(ui.hide_dash)
-	online.track("run_start", {"mode": "daily" if daily_key != "" else "free", "runs": save.runs})
+	_run_frames = 0
+	_run_ms = 0.0
+	online.track("run_start", {"mode": "daily" if daily_key != "" else "free", "runs": save.runs, "runner": save.character})
+	online.firebase.crash_keys({"mode": "daily" if daily_key != "" else "free", "road_seed": world.seed, "died_of": ""})
 	if not _shots:
 		get_tree().create_timer(0.9).timeout.connect(func():
 			if state == State.RUNNING:
@@ -606,6 +646,7 @@ func _die(cause: String, fell := false, caught := false) -> void:
 	state = State.DYING
 	ui.danger_signs.reset()
 	death_cause = cause
+	online.firebase.crash_keys({"died_of": cause, "distance": int(s)})
 	_end_coach()
 	if _autopilot or OS.is_debug_build():
 		print("[sunstone] died at %.0f m (%.1f m/s): %s" % [s, speed, cause])
@@ -629,7 +670,8 @@ func _second_wind(paid_by_ad := false) -> void:
 		save.bank -= Market.SECOND_WIND_COST
 		save.save_to_disk()
 	_second_wind_used = true
-	online.track("second_wind", {"distance": int(distance)})
+	online.track("second_wind", {"distance": int(distance), "by": "ad" if paid_by_ad else ("pass" if save.has_pass() else "drops"),
+		"drops": 0 if paid_by_ad or save.has_pass() else Market.SECOND_WIND_COST})
 	if _fell:
 		# Past the far edge of the hole.
 		s = maxf(s, float(_fall_pit.get("s1", s + World.ROW * 1.5)) + 0.6)
@@ -714,7 +756,12 @@ func _finish_run() -> void:
 	})
 	online.track("run_end", {"mode": "daily" if daily_key != "" else "free", "distance": metres, "drops": coins,
 		"flares": _run_flares, "cause": death_cause, "second_wind": _second_wind_used, "glyphs": new_glyphs.size(),
-		"nights": snappedf(Nights.progress(distance), 0.01)})
+		"nights": snappedf(Nights.progress(distance), 0.01), "seconds": int(_run_time), "best": is_best, "runs": save.runs,
+		"jumps": _jumps, "slides": _slides, "stumbles": _stumbles, "head_start": _head_start > 0.0,
+		"fps": roundi(_run_frames * 1000.0 / _run_ms) if _run_ms > 0.0 else 0})
+	for id in new_glyphs:
+		online.track("glyph_earned", {"id": id})
+	_describe_player()
 	online.queue_sync()
 	sfx.play(Sfx.RESULTS)
 
@@ -722,6 +769,8 @@ func _finish_run() -> void:
 ## of 500 m or more, once the player knows the game — at most once a month and
 ## three times ever. The store decides whether it actually shows.
 func _maybe_ask_review(is_best: bool, metres: int) -> void:
+	if not online.config.get("reviewPrompt", true):
+		return
 	if not is_best or metres < 500 or save.runs < 5 or save.review_asks >= 3 or OS.get_name() not in ["Android", "iOS"]:
 		return
 	var today := MayaCalendar.today_local()
@@ -760,6 +809,7 @@ func _leave_results(then: Callable) -> void:
 
 func _on_settings_changed() -> void:
 	save.save_to_disk()
+	_describe_player()
 	sfx.apply_settings(save)
 	_apply_graphics()
 
@@ -863,6 +913,8 @@ func _step_run(delta: float) -> void:
 		_die(_dev_death, false, "pack" in _dev_death or "jaguar in" in _dev_death)
 		return
 	_run_time += delta
+	_run_frames += 1
+	_run_ms += delta * 1000.0 / Engine.time_scale
 	# Keep the portrait through the front half of the opening orbit.
 	if _intro_t < 0.72 and _intro_t + delta / 1.1 >= 0.72:
 		runner.use_chase(true)
@@ -2257,9 +2309,17 @@ func _notification(what: int) -> void:
 	match what:
 		NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_APPLICATION_PAUSED:
 			_pause()
+			# An ad covers the game too: that isn't leaving it.
+			if what == NOTIFICATION_APPLICATION_PAUSED and online and ui and not ads.on_screen():
+				_left_at = Time.get_unix_time_from_system()
+				online.track("app_leave", {"screen": ui.screen, "seconds": int((Time.get_ticks_msec() - _back_ms) / 1000.0)})
 			if online:
 				online.flush_now()
 		NOTIFICATION_APPLICATION_RESUMED:
+			if _left_at > 0.0:
+				online.track("app_return", {"away": int(Time.get_unix_time_from_system() - _left_at)})
+				_left_at = 0.0
+				_back_ms = Time.get_ticks_msec()
 			# Notifications may have been allowed in the phone's settings meanwhile.
 			if push:
 				push.register()

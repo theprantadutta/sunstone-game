@@ -169,12 +169,30 @@ tools/make_paper.py     the tileable codex bark-paper texture (UI)
   (`save.push_on`). The phone (token, UTC offset, on/off) goes to
   `PUT /push/device` whenever it changes and on resume; sign-out forgets it.
   What to send and when is the server's job (sunstone-api `Push/`).
-- **Analytics and crashes** (`firebase.gd`, plugin `logEvent`/`setUser`/
-  `setCollection`/`recordError`): every `online.track()` event also goes to
-  Firebase Analytics; the first-launch funnel is `app_open` → `title_shown` →
-  `howto_open` / `lesson` → `run_start` → `run_end`. Godot errors (a `Logger`
-  added with `OS.add_logger`) become Crashlytics non-fatals (each place once a
-  session, at most 25); native crashes are Crashlytics NDK's. **Release builds
+- **Analytics and crashes.** `online.track(name, props)` is the one way to count
+  something. It goes to our server (the dashboard, sunstone-api `dashboard/`) and to
+  Firebase (`firebase.gd`, plugin `logEvent`/`setUser`/`setUserProperty`/`crashLog`/
+  `setCrashKey`/`recordError`).
+  - **Screens and taps count themselves.** `GameUI.SCREENS` names every page
+    (`screen_open` with the screen before and the seconds there); `UiKit.tapped` reports
+    every button (`tap`). A new page needs a line in SCREENS, a new button an `id`
+    (English snake_case, never translated).
+  - **Names are shared with the server**: its reports read `ad_watch`, `ad_offer`,
+    `ad_show`, `ad_revenue`, `shop_open`, `purchase_start`, `purchase_result`,
+    `market_buy`, `boost_buy`, `screen_open`, `game_error`. Rename both sides together.
+  - **To Analytics** an event goes as Google's own where there is one
+    (`Firebase.standard`: `screen_view`, `level_start/end`, `post_score`,
+    `tutorial_begin/complete`, `earn/spend_virtual_currency`, ...). `OURS_ONLY` events
+    don't go: AdMob and Play report those themselves. User properties come from
+    `game.gd _describe_player`.
+  - **Crashlytics** gets every event as a breadcrumb, keys (screen, mode, road_seed,
+    died_of, ...) and Godot errors as non-fatals (a `Logger`; each place once a session,
+    at most 25). The same errors reach our server as `game_error`, on iOS too.
+  - Events wait in `user://events.json` when the server can't be reached. Every call
+    to our server carries `X-Sunstone-Client` (version, build, device, session).
+  - `dev/check_analytics.gd` checks all of it against a pretend server.
+  The first-launch funnel is `app_open` → `title_shown` → `howto_open` / `lesson` →
+  `run_start` → `run_end`. Native crashes are Crashlytics NDK's. **Release builds
   only**: debug exports get manifest meta-data that keeps both off, and the game
   switches them off too. Firebase starts by itself from resources the export
   plugin writes out of `google-services.json` at each export
@@ -447,6 +465,11 @@ shelf is hidden on iOS (`GameUI.market_tabs`). iOS store art: `store/appstore/`.
 
 ## Release
 
+- **2.1.0 (build 16 on both), prepared 2026-12-31, not released**: counts every
+  screen, tap, setting, ad and purchase step for the new dashboard; proper Firebase
+  Analytics and Crashlytics; the dashboard's live switches (`/config`: adOffers,
+  adFreeRuns, adMinGapSeconds, firstRunAuto, reviewPrompt). Deploy sunstone-api first.
+  The build number is in `project.godot` (`config/build`) and every export preset.
 - **2.0.2 (build 15 on both)**: faster startup, nine deaths, more "Watch ad" offers.
   Android AAB built 2026-12-22 for the owner to upload (release notes in all 12
   languages: `store/release-notes/2.0.2.txt`). Android skipped 2.0.1. iOS 2.0.2 (15)

@@ -26,6 +26,7 @@ class TestRun:
 		ui = GameUI.new()
 		add_child(ui)
 		online = Online.new()
+		online.firebase = Firebase.new()
 		ads = Ads.new()
 		store = Store.new()
 		sfx = Sfx.new()
@@ -33,7 +34,7 @@ class TestRun:
 		ui.setup(save, online, ads, store)
 
 	func _exit_tree() -> void:
-		for service in [online, ads, store]:
+		for service in [online.firebase, online, ads, store]:
 			service.free()
 
 	func on_screen() -> bool:

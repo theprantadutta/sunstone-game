@@ -356,6 +356,28 @@ class GoogleSignInPlugin(godot: Godot) : GodotPlugin(godot) {
         }
     }
 
+    /**
+     * An Analytics user property (name up to 24 letters, value up to 36), to
+     * split any report by.
+     */
+    @UsedByGodot
+    fun setUserProperty(name: String, value: String) {
+        val act = activity ?: return
+        try {
+            FirebaseAnalytics.getInstance(act).setUserProperty(name, value.take(36).ifEmpty { null })
+        } catch (e: Exception) {
+        }
+    }
+
+    /** A named value shown on every crash report from here on. */
+    @UsedByGodot
+    fun setCrashKey(name: String, value: String) {
+        try {
+            FirebaseCrashlytics.getInstance().setCustomKey(name, value)
+        } catch (e: Exception) {
+        }
+    }
+
     /** A line in the log that goes with the next crash report. */
     @UsedByGodot
     fun crashLog(line: String) {

@@ -34,6 +34,7 @@ var _save: SaveData
 func setup(online: Online, save: SaveData) -> void:
 	_online = online
 	_save = save
+	purchase_finished.connect(_count_result)
 	if OS.get_name() == "iOS":
 		_apple = preload("res://scripts/apple_store.gd").new()
 		add_child(_apple)
@@ -54,11 +55,29 @@ func setup(online: Online, save: SaveData) -> void:
 	_billing.query_purchases_response.connect(_on_purchases)
 	_billing.start_connection()
 
+## What the player last asked to buy: Play and StoreKit report a cancel
+## without saying of what. "" when nothing was asked (a restore at launch).
+var _asked := ""
+
+func _ask(product_id: String) -> void:
+	_asked = product_id
+	_online.track("purchase_start", {"product": product_id, "price": str(prices.get(product_id, ""))})
+
+func _count_result(product_id: String, message: String) -> void:
+	if _asked == "":
+		return
+	var result := "bought" if _just_granted else ("cancelled" if message == "" else "failed")
+	_online.track("purchase_result", {"product": product_id if product_id != "" else _asked, "result": result})
+	_asked = ""
+
+var _just_granted := false
+
 ## The pass can be bought here (Play only for now).
 func pass_ready() -> bool:
 	return _billing != null and _billing.is_ready() and not pass_plans.is_empty()
 
 func buy_pass(plan: String) -> void:
+	_ask(Shop.PASS_ID)
 	if not pass_ready() or not pass_plans.has(plan):
 		purchase_finished.emit(Shop.PASS_ID, tr("The Pass isn't on sale here yet."))
 		return
@@ -79,6 +98,7 @@ func ready_to_sell() -> bool:
 	return _billing != null and _billing.is_ready() and not prices.is_empty()
 
 func buy(product_id: String) -> void:
+	_ask(product_id)
 	if not ready_to_sell():
 		purchase_finished.emit(product_id, tr("The treasury is closed right now."))
 		return
@@ -172,6 +192,9 @@ func _on_purchases(response: Dictionary) -> void:
 		purchase_finished.emit("", "")
 		return
 	if code != BillingClient.BillingResponseCode.OK:
+		if _asked != "":
+			_online.track("purchase_result", {"product": _asked, "result": "failed", "code": code})
+			_asked = ""
 		return
 	for p in response.get("purchases", []):
 		await _finish(p)
@@ -180,6 +203,9 @@ func _on_purchases(response: Dictionary) -> void:
 ## it on Play. A pending payment is left alone until it clears.
 func _finish(p: Dictionary) -> void:
 	if int(p.get("purchase_state", 0)) != BillingClient.PurchaseState.PURCHASED:
+		if _asked != "":
+			_online.track("purchase_result", {"product": _asked, "result": "pending"})
+			_asked = ""
 		return
 	var token := str(p.get("purchase_token", ""))
 	var ids: Array = p.get("product_ids", [])
@@ -234,4 +260,6 @@ func _granted(product_id: String, body: Dictionary) -> void:
 		message = tr("Thank you, patron.")
 	elif product_id == Shop.PASS_ID:
 		message = tr("The Pass is yours. Everything is open.")
+	_just_granted = true
 	purchase_finished.emit(product_id, message)
+	_just_granted = false

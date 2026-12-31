@@ -92,6 +92,7 @@ func _on_token(t: String) -> void:
 		register()
 
 func _on_permission(granted: bool) -> void:
+	_online.track("push_permission", {"granted": granted})
 	if not granted:
 		_save.push_denied = true
 	_switch(granted)
