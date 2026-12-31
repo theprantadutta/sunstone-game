@@ -56,8 +56,11 @@ var _update_btn: UiKit.GlyphButton
 var _danger: UiKit.DangerFlash
 var _pause: Control
 var _settings: Control
+var _developer: Control
 var _language: Control
 var _results: Control
+var feel_every := 5 ## "How was that run?" after every so many runs (0 = never; from /config)
+var run_facts := {} ## what the last run was, for that question's answer
 var _records: Control
 var _howto: Control
 var _confirm_page: Control
@@ -296,7 +299,7 @@ func _back() -> void:
 
 ## Page variable → its name in our analytics, topmost first.
 const SCREENS := {"_gift": "gift_offer", "_confirm_page": "confirm", "_language": "language", "_howto": "howto",
-	"_legal": "legal", "_email": "email", "_account": "account", "_settings": "settings", "_records": "records",
+	"_legal": "legal", "_email": "email", "_account": "account", "_developer": "developer", "_settings": "settings", "_records": "records",
 	"_daily": "daily_dusk", "_glyphs": "glyphs", "_offerings": "offerings", "_market": "shop", "_ranks": "ranks",
 	"_pause": "pause", "_offer": "second_wind", "_results": "results", "_hud": "run", "_title": "title"}
 const LOOK_EVERY := 0.2 ## seconds between looks at which screen is up
@@ -353,16 +356,17 @@ func _count_offer(button: UiKit.GlyphButton, placement: String) -> void:
 
 ## True while a page covers the world (any menu page, pause, results).
 func page_open() -> bool:
-	for page in [_confirm_page, _language, _howto, _legal, _email, _account, _settings, _records, _daily, _glyphs, _offerings, _market, _ranks, _pause, _results]:
+	for page in [_confirm_page, _language, _howto, _legal, _email, _account, _developer, _settings, _records, _daily, _glyphs, _offerings, _market, _ranks, _pause, _results]:
 		if page and is_instance_valid(page) and page.visible:
 			return true
 	return false
 
-## Closes whichever title page is open (settings, records...); true when one was.
+## Closes the page on top (settings, records...), as its X would; true when one was open.
 func close_modal() -> bool:
-	for page in [_confirm_page, _language, _howto, _legal, _email, _account, _settings, _records, _daily, _glyphs, _offerings, _market, _ranks]:
-		if page and is_instance_valid(page) and page.visible:
-			page.visible = false
+	for page in [_gift, _confirm_page, _language, _howto, _legal, _email, _account, _developer, _settings, _records, _daily, _glyphs, _offerings, _market, _ranks]:
+		if page and is_instance_valid(page) and page.visible and not page.is_queued_for_deletion():
+			var close: Callable = page.get_meta("close")
+			close.call()
 			return true
 	return false
 
@@ -1130,8 +1134,15 @@ func _free_drops_button(after := Callable()) -> UiKit.GlyphButton:
 # ---------------------------------------------------------------- pages ---
 
 ## A dimmed backdrop plus a centred codex page; returns [layer, page].
-func _modal(height: float, dim := 0.55) -> Array:
+##
+## Every page has the same X in its top corner: a page can't be built without
+## one. [close] is what it does (and what the back button does); on its own it
+## just puts the page away.
+func _modal(height: float, dim := 0.55, close := Callable()) -> Array:
 	var root := _layer()
+	if not close.is_valid():
+		close = func(): root.visible = false
+	root.set_meta("close", close)
 	var shade := ColorRect.new()
 	shade.color = Color(UiKit.NIGHT, dim)
 	shade.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -1140,10 +1151,26 @@ func _modal(height: float, dim := 0.55) -> Array:
 	var page := UiKit.Page.new()
 	root.add_child(page)
 	_pin(page, CENTER, Rect2(-300, -height / 2.0, 600, height))
+	# A long page on a short screen (a tablet) shrinks until all of it shows.
+	var room := get_viewport().get_visible_rect().size.y - 24.0
+	if height > room:
+		page.pivot_offset = Vector2(300, height / 2.0)
+		page.scale = Vector2.ONE * (room / height)
+	_close_button(page, 474, close)
 	return [root, page]
 
-func _headline(page: Control, text: String) -> void:
+func _close_button(page: Control, x: float, close: Callable) -> UiKit.GlyphIcon:
+	var b := UiKit.GlyphIcon.new(UiKit.GlyphIcon.Icon.CLOSE)
+	b.custom_minimum_size = Vector2(76, 76)
+	page.add_child(b)
+	b.position = Vector2(x, 36)
+	b.size = Vector2(76, 76)
+	b.pressed.connect(func(): close.call())
+	return b
+
+func _headline(page: Control, text: String, width := 406.0) -> void:
 	var l := UiKit.label(text, UiKit.display_font(), 46, UiKit.INK)
+	UiKit.fit(l, width) # clear of the X
 	l.position = Vector2(56, 44)
 	page.add_child(l)
 	_rule(page, 122, 1)
@@ -1205,7 +1232,7 @@ func show_pause() -> void:
 	_hide_all()
 	if _pause:
 		_pause.queue_free()
-	var m := _modal(978 + (84 if push and push.available() else 0))
+	var m := _modal(978 + (84 if push and push.available() else 0), 0.55, func(): resume_pressed.emit())
 	_pause = m[0]
 	var page: UiKit.Page = m[1]
 	_headline(page, tr("Paused"))
@@ -1235,7 +1262,7 @@ func show_pause() -> void:
 func _open_settings() -> void:
 	if _settings:
 		_settings.queue_free()
-	var m := _modal(1122 + (64 if _ads.privacy_options_required() else 0) + (84 if push and push.available() else 0))
+	var m := _modal(1090 + (64 if _ads.privacy_options_required() else 0) + (84 if push and push.available() else 0))
 	_settings = m[0]
 	var page: UiKit.Page = m[1]
 	_headline(page, tr("Settings"))
@@ -1290,19 +1317,98 @@ func _open_settings() -> void:
 	lang.pressed.connect(_open_language)
 	page.add_child(lang)
 	y += 92
-	var done := UiKit.GlyphButton.new(tr("Done"), UiKit.GlyphButton.Kind.PRIMARY)
-	done.id = "done"
-	done.position = Vector2(56, y + 116)
-	done.size = Vector2(488, 112)
-	done.pressed.connect(func(): _settings.visible = false)
-	page.add_child(done)
+	var dev := UiKit.GlyphButton.new(tr("Meet the developer"), UiKit.GlyphButton.Kind.SECONDARY)
+	dev.id = "meet_the_developer"
+	dev.font_size = 24
+	dev.position = Vector2(56, y + 112)
+	dev.size = Vector2(488, 80)
+	dev.pressed.connect(_open_developer)
+	page.add_child(dev)
+	y += 92
 	var legal := UiKit.GlyphButton.new(tr("Privacy & terms"), UiKit.GlyphButton.Kind.SECONDARY)
 	legal.id = "privacy_terms"
-	legal.font_size = 22
-	legal.position = Vector2(56, y + 238)
-	legal.size = Vector2(488, 62)
+	legal.font_size = 24
+	legal.position = Vector2(56, y + 112)
+	legal.size = Vector2(488, 80)
 	legal.pressed.connect(_open_legal)
 	page.add_child(legal)
+	page.open()
+
+# ------------------------------------------------------------ developer ---
+
+const WEBSITE := "https://pranta.dev"
+const SUPPORT := "https://sunstone.pranta.dev/support"
+const PLAY_GAMES := "https://play.google.com/store/apps/developer?id=PRANTA+Dutta"
+const APP_STORE_GAMES := "https://apps.apple.com/developer/id6778280012"
+
+## A picture set in a glyph block, like a scribe's portrait at the end of a codex.
+class Portrait:
+	extends Control
+	var picture: Texture2D
+
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _draw() -> void:
+		var r := Rect2(Vector2.ZERO, size)
+		var edge := UiKit.glyph_block(r, 23)
+		var base := UiKit.glyph_block(Rect2(Vector2(0, 7), size), 23)
+		draw_colored_polygon(base, UiKit.INK)
+		var uvs := PackedVector2Array()
+		for p in edge:
+			uvs.append((p / size).clamp(Vector2.ZERO, Vector2.ONE))
+		draw_colored_polygon(edge, Color.WHITE, uvs, picture)
+		UiKit.draw_ink(self, edge, UiKit.INK, 5.0)
+		UiKit.draw_ink(self, UiKit.glyph_block(r.grow(-8), 28, 0.6), UiKit.OCHRE_LIGHT, 2.5)
+
+## Who makes Sunstone, in their own words, and the ways to reach them.
+func _open_developer() -> void:
+	if _developer:
+		_developer.queue_free()
+	var m := _modal(886)
+	_developer = m[0]
+	var page: UiKit.Page = m[1]
+	page.seed = 23
+	_headline(page, tr("Meet the developer"))
+	var portrait := Portrait.new()
+	portrait.picture = load("res://assets/ui/developer.jpg")
+	portrait.position = Vector2(58, 150)
+	portrait.size = Vector2(170, 170)
+	page.add_child(portrait)
+	# A person's name: never translated.
+	var name_l := UiKit.label("Pranta Dutta", UiKit.display_font(), 42, UiKit.INK)
+	name_l.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	UiKit.fit(name_l, 290.0)
+	name_l.position = Vector2(254, 182)
+	page.add_child(name_l)
+	var role := UiKit.label(tr("Independent developer"), UiKit.text_font(900), 26, UiKit.CINNABAR)
+	UiKit.fit(role, 290.0)
+	role.position = Vector2(256, 240)
+	page.add_child(role)
+	var note := UiKit.wrapped(tr("Hi, I'm Pranta. I make Sunstone on my own, and every update starts with what players tell me. If something feels off, or you have an idea, I'd love to hear it."),
+		UiKit.text_font(800), 26, UiKit.INK, Vector2(58, 344), 486, 186)
+	UiKit.fit_wrapped(note, 186.0, 18)
+	page.add_child(note)
+	var thanks := UiKit.wrapped(tr("To everyone who plays, rates and writes in: thank you."),
+		UiKit.text_font(900), 26, UiKit.CINNABAR, Vector2(58, 540), 486, 72)
+	UiKit.fit_wrapped(thanks, 72.0, 18)
+	page.add_child(thanks)
+	_rule(page, 632, 89)
+	var ways := [
+		["Send feedback", "send_feedback", func(): OS.shell_open(SUPPORT)],
+		["Rate Sunstone", "rate_sunstone", _rate],
+		["Website", "website", func(): OS.shell_open(WEBSITE)],
+		["More games", "more_games", func(): OS.shell_open(APP_STORE_GAMES if OS.get_name() == "iOS" else PLAY_GAMES)],
+	]
+	for i in ways.size():
+		var way: Array = ways[i]
+		var b := UiKit.GlyphButton.new(tr(way[0]), UiKit.GlyphButton.Kind.PRIMARY if i == 0 else UiKit.GlyphButton.Kind.SECONDARY)
+		b.id = way[1]
+		b.font_size = 24
+		b.position = Vector2(56 + (i % 2) * 250, 656 + (i / 2) * 96)
+		b.size = Vector2(238, 84)
+		b.pressed.connect(way[2])
+		page.add_child(b)
 	page.open()
 
 # ------------------------------------------------------------- language ---
@@ -1463,11 +1569,12 @@ func _open_glyphs() -> void:
 	_glyphs = m[0]
 	var page: UiKit.Page = m[1]
 	page.seed = 53
-	_headline(page, tr("Glyphs"))
+	_headline(page, tr("Glyphs"), 260.0)
 	var count := UiKit.label(tr("%d of %d") % [_save.glyphs.size(), Glyphs.DEFS.size()], UiKit.text_font(900), 26, UiKit.CINNABAR)
 	count.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	count.position = Vector2(344, 62)
-	count.size = Vector2(200, 36)
+	UiKit.fit(count, 130.0)
+	count.position = Vector2(328, 58)
+	count.size = Vector2(130, 36)
 	page.add_child(count)
 
 	var title := UiKit.label("", UiKit.display_font(), 30, UiKit.INK)
@@ -1907,14 +2014,19 @@ func ask_for_push() -> void:
 			_online.track("push_ask", {"answer": "yes"})
 			push.turn_on(), tr("Not now"), func():
 			_online.track("push_ask", {"answer": "no"})
-			push.turn_off())
+			if push:
+				push.turn_off())
 
 ## Asks before something that can't be taken back: [title], a line of [text],
 ## and [yes] (the cinnabar button) or Cancel. [then] runs on yes.
 func _confirm(title: String, text: String, yes: String, then: Callable, no := "Cancel", otherwise := Callable()) -> void:
 	if _confirm_page:
 		_confirm_page.queue_free()
-	var m := _modal(570, 0.6)
+	var refuse := func():
+		_confirm_page.visible = false
+		if otherwise.is_valid():
+			otherwise.call()
+	var m := _modal(570, 0.6, refuse)
 	_confirm_page = m[0]
 	var page: UiKit.Page = m[1]
 	page.seed = 71
@@ -1933,10 +2045,7 @@ func _confirm(title: String, text: String, yes: String, then: Callable, no := "C
 	cancel.font_size = 28
 	cancel.position = Vector2(56, 474)
 	cancel.size = Vector2(488, 76)
-	cancel.pressed.connect(func():
-		_confirm_page.visible = false
-		if otherwise.is_valid():
-			otherwise.call())
+	cancel.pressed.connect(refuse)
 	page.add_child(cancel)
 	page.open()
 
@@ -2091,18 +2200,11 @@ func _open_legal() -> void:
 		var d: Array = docs[i]
 		var tab := UiKit.GlyphButton.new(tr(d[1]), UiKit.GlyphButton.Kind.SECONDARY)
 		tab.id = "legal_" + str(d[0])
-		tab.font_size = 18
-		tab.position = Vector2(56 + i * 120, 52)
-		tab.size = Vector2(114, 70)
+		tab.font_size = 20
+		tab.position = Vector2(56 + i * 136, 46)
+		tab.size = Vector2(130, 70)
 		tab.pressed.connect(func(): show.call(d[0]))
 		page.add_child(tab)
-	var close := UiKit.GlyphButton.new(tr("Close"), UiKit.GlyphButton.Kind.PRIMARY)
-	close.id = "close"
-	close.font_size = 24
-	close.position = Vector2(420, 52)
-	close.size = Vector2(124, 70)
-	close.pressed.connect(func(): _legal.visible = false)
-	page.add_child(close)
 	_rule(page, 136, 117)
 	show.call(_legal_doc)
 	page.open()
@@ -2201,11 +2303,14 @@ func _open_market() -> void:
 	_online.track("shop_open", {"shelf": market_tabs[_market_tab], "drops": _save.bank})
 	if _market:
 		_market.queue_free()
-	var m := _modal(1100)
+	var shut := func():
+		_market.visible = false
+		_free_preview()
+	var m := _modal(1100, 0.55, shut)
 	_market = m[0]
 	var page: UiKit.Page = m[1]
 	page.seed = 71
-	_headline(page, tr("Shop"))
+	_headline(page, tr("Shop"), 230.0)
 	# Tabs and the 3D preview live as long as the page: switching shelves only
 	# rebuilds the cards (rebuilding everything froze a phone for ~0.1 s).
 	_shop_tabs.clear()
@@ -2235,9 +2340,7 @@ func _open_market() -> void:
 	close.font_size = 28
 	close.position = Vector2(56, 996)
 	close.size = Vector2(488, 80)
-	close.pressed.connect(func():
-		_market.visible = false
-		_free_preview())
+	close.pressed.connect(shut)
 	page.add_child(close)
 	if _free_drops_left():
 		close.position.x = 370
@@ -2298,11 +2401,12 @@ func _fill_market() -> void:
 		_preview.render_target_update_mode = SubViewport.UPDATE_ALWAYS if looks else SubViewport.UPDATE_DISABLED
 	var held := UiKit.label(UiKit.thousands(_save.bank), UiKit.display_font(), 30, UiKit.INK)
 	held.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	held.position = Vector2(300, 52)
-	held.size = Vector2(200, 44)
+	UiKit.fit(held, 136.0)
+	held.position = Vector2(292, 52)
+	held.size = Vector2(136, 44)
 	body.add_child(held)
 	var drop := UiKit.DropGlyph.new(32)
-	drop.position = Vector2(508, 58)
+	drop.position = Vector2(434, 58)
 	body.add_child(drop)
 	var shelf: String = market_tabs[_market_tab]
 	match shelf:
@@ -2720,9 +2824,16 @@ signal _offer_answer(watch: bool)
 ## a clear "No thanks", and time to choose. Returns true to watch (tapped, or
 ## the countdown ran out), false if declined.
 func show_reward_offer(reward: int) -> bool:
-	var m := _modal(560, 0.5)
-	var layer: Control = m[0]
-	_gift = layer
+	var answered := [false]
+	var answer := func(yes: bool, how: String) -> void:
+		if answered[0]:
+			return
+		answered[0] = true
+		_online.track("gift_answer", {"answer": how})
+		_gift.queue_free()
+		_offer_answer.emit(yes)
+	var m := _modal(560, 0.5, func(): answer.call(false, "close"))
+	_gift = m[0]
 	var page: UiKit.Page = m[1]
 	page.seed = 127
 	_headline(page, tr("The temple's gift"))
@@ -2748,14 +2859,6 @@ func show_reward_offer(reward: int) -> bool:
 	no.position = Vector2(56, 444)
 	no.size = Vector2(488, 96)
 	page.add_child(no)
-	var answered := [false]
-	var answer := func(yes: bool, how: String) -> void:
-		if answered[0]:
-			return
-		answered[0] = true
-		_online.track("gift_answer", {"answer": how})
-		layer.queue_free()
-		_offer_answer.emit(yes)
 	watch.pressed.connect(func(): answer.call(true, "watch"))
 	no.pressed.connect(func(): answer.call(false, "no"))
 	ring.expired.connect(func(): answer.call(true, "waited"))
@@ -2770,14 +2873,25 @@ func show_second_wind(cost: int, held: int) -> void:
 	_hide_all()
 	if _offer:
 		_offer.queue_free()
-	var m := _modal(560, 0.35)
+	var done := [false]
+	var loading := [false]
+	var finish := func(accepted: bool) -> void:
+		if done[0]:
+			return
+		done[0] = true
+		_offer.visible = false
+		if accepted:
+			second_wind_accepted.emit()
+		else:
+			second_wind_declined.emit()
+	var m := _modal(560, 0.35, func(): finish.call(false))
 	_offer = m[0]
 	var page: UiKit.Page = m[1]
 	_pin(page, BOTTOM_CENTER, Rect2(-300, -690, 600, 560)) # low, so he stays in view above it
 	page.seed = 83
 	_headline(page, tr("Second wind"))
 	page.add_child(UiKit.wrapped(tr("Rise again where you fell, with the jaguars driven off and the stone relit."),
-		UiKit.text_font(800), 26, UiKit.INK, Vector2(58, 140), 330, 140))
+		UiKit.text_font(800), 26, UiKit.INK, Vector2(58, 140), 330, 126))
 	var ring := UiKit.Countdown.new()
 	ring.position = Vector2(410, 140)
 	ring.size = Vector2(130, 130)
@@ -2815,17 +2929,6 @@ func show_second_wind(cost: int, held: int) -> void:
 		no.position = Vector2(306 if can_pay else 56, 446)
 		no.size = Vector2(238 if can_pay else 488, 92)
 	page.add_child(no)
-	var done := [false]
-	var loading := [false]
-	var finish := func(accepted: bool) -> void:
-		if done[0]:
-			return
-		done[0] = true
-		_offer.visible = false
-		if accepted:
-			second_wind_accepted.emit()
-		else:
-			second_wind_declined.emit()
 	rise.pressed.connect(func(): finish.call(true))
 	watch.pressed.connect(func():
 		if done[0]:
@@ -2897,7 +3000,8 @@ func _share_run(metres: int, night_line: String, page: Control, buttons: Array) 
 	var bottom := int(minf(cut + 120.0, get_viewport().get_visible_rect().size.y) * k)
 	var img := shot.get_region(Rect2i(0, top, shot.get_width(), bottom - top))
 	for b in buttons:
-		b.visible = true
+		if is_instance_valid(b):
+			b.visible = true
 	DirAccess.make_dir_recursive_absolute("user://share")
 	var path := "user://share/run.jpg"
 	img.save_jpg(path, 0.9)
@@ -2991,10 +3095,10 @@ func _open_howto() -> void:
 		head.position = Vector2(136, y)
 		content.add_child(head)
 		var text: String = tr(row[2])
-		var lines := ceili(text.length() / 24.0)
-		var body := UiKit.wrapped(text, UiKit.text_font(800), 24, UiKit.INK, Vector2(136, y + 44), 370, lines * 32.0)
+		UiKit.fit(head, 370.0)
+		var body := UiKit.wrapped(text, UiKit.text_font(800), 24, UiKit.INK, Vector2(136, y + 44), 370)
 		content.add_child(body)
-		y += maxf(124.0, 52.0 + lines * 32.0) + 18.0
+		y += maxf(124.0, 52.0 + UiKit.text_height(body)) + 18.0
 		if i < HOWTO.size() - 1:
 			var r := Rule.new(60 + i)
 			r.position = Vector2(14, y - 16)
@@ -3117,6 +3221,7 @@ func _open_records() -> void:
 	var y := 146.0
 	for row in rows:
 		var name_l := UiKit.label(tr(row[0]), UiKit.text_font(900), 28, UiKit.INK)
+		UiKit.fit(name_l, 320.0)
 		name_l.position = Vector2(58, y)
 		page.add_child(name_l)
 		var val := UiKit.label(row[1], UiKit.display_font(), 28, UiKit.CINNABAR if row[0] == "Best distance" else UiKit.INK)
@@ -3165,8 +3270,10 @@ func show_results(cause: String, metres: int, drop_count: int, best: int, is_bes
 	var night_l := UiKit.label(night_line, UiKit.text_font(900), 24, UiKit.CINNABAR)
 	night_l.position = Vector2(58, 40)
 	page.add_child(night_l)
-	var head := UiKit.wrapped(tr(cause), UiKit.display_font(), 30, UiKit.INK, Vector2(56, 74), 508, 96)
+	var head := UiKit.wrapped(tr(cause), UiKit.display_font(), 30, UiKit.INK, Vector2(56, 74), 430, 96)
+	UiKit.fit_wrapped(head, 96.0, 20)
 	page.add_child(head)
+	var shut := _close_button(page, 494, func(): home_pressed.emit())
 	_rule(page, 172, 21)
 
 	var dist := UiKit.label(tr("%s m") % "0", UiKit.display_font(), 88, UiKit.INK)
@@ -3228,6 +3335,7 @@ func show_results(cause: String, metres: int, drop_count: int, best: int, is_bes
 		page.add_child(g)
 	_rule(page, 460, 23)
 
+	var hidden: Array = [] # left out of a shared picture, besides the buttons
 	var again := UiKit.GlyphButton.new(tr("Run again"), UiKit.GlyphButton.Kind.PRIMARY)
 	again.id = "run_again"
 	again.position = Vector2(56, 484 + below)
@@ -3249,8 +3357,13 @@ func show_results(cause: String, metres: int, drop_count: int, best: int, is_bes
 		share.font_size = 30
 		share.position = Vector2(384, 614 + below)
 		share.size = Vector2(180, 96)
-		share.pressed.connect(func(): _share_run(metres, night_line, page, [again, home, share] if watch == null or not watch.visible else [again, home, share, watch]))
+		share.pressed.connect(func():
+			var on := hidden.filter(func(c): return is_instance_valid(c) and c.visible)
+			_share_run(metres, night_line, page, [again, home, share, shut] + ([watch] if watch and watch.visible else []) + on))
 		page.add_child(share)
+
+	if feel_every > 0 and _save.runs >= FEEL_FROM and (_save.runs - FEEL_FROM) % feel_every == 0:
+		hidden.append(_ask_feel(below))
 
 	# The one orchestrated moment: the page unfolds, then the distance is
 	# counted out — in both kinds of numerals.
@@ -3260,3 +3373,43 @@ func show_results(cause: String, metres: int, drop_count: int, best: int, is_bes
 	tw.tween_method(func(v: float):
 		dist.text = tr("%s m") % UiKit.thousands(int(v))
 		maya.set_value(int(v)), 0.0, float(metres), 0.8).set_trans(Tween.TRANS_QUART).set_ease(Tween.EASE_OUT)
+
+const FEEL_FROM := 3 ## the run it's first asked after
+
+## "How was that run?" on a strip above the results: one tap, or ignore it. The
+## dashboard's Levels page reads the answers (run_feel).
+func _ask_feel(below: float) -> Control:
+	var strip := UiKit.Page.new()
+	strip.seed = 43
+	_results.add_child(strip)
+	_pin(strip, BOTTOM_CENTER, Rect2(-310, -974 - below, 620, 164))
+	var ask := UiKit.label(tr("How was that run?"), UiKit.text_font(900), 26, UiKit.INK)
+	UiKit.fit(ask, 508.0)
+	ask.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	ask.position = Vector2(56, 28)
+	ask.size = Vector2(508, 34)
+	strip.add_child(ask)
+	var answers: Array[UiKit.GlyphButton] = []
+	for a: Array in [["easy", tr("Too easy")], ["right", tr("Just right")], ["hard", tr("Too hard")]]:
+		var b := UiKit.GlyphButton.new(a[1], UiKit.GlyphButton.Kind.SECONDARY)
+		b.id = "feel_" + a[0]
+		b.font_size = 22
+		b.position = Vector2(44 + answers.size() * 180, 68)
+		b.size = Vector2(172, 70)
+		strip.add_child(b)
+		answers.append(b)
+		b.pressed.connect(func():
+			var facts := run_facts.duplicate()
+			facts["answer"] = a[0]
+			_online.track("run_feel", facts)
+			for other in answers:
+				other.visible = false
+			ask.text = tr("Thanks! That shapes the next nights.")
+			ask.label_settings.font_size = 26
+			UiKit.fit(ask, 508.0)
+			ask.position.y = 62
+			get_tree().create_timer(1.6).timeout.connect(func():
+				if is_instance_valid(strip):
+					strip.visible = false))
+	strip.open()
+	return strip

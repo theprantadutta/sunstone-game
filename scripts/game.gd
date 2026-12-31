@@ -31,7 +31,6 @@ const DIVE_V := -10.5 ## at most 105 ms to descend from the apex
 const SLIDE_T := 0.65
 const WALL_CLEAR := 0.5 ## feet higher than this clear a low wall
 const STUMBLE_LIGHT := 0.12 ## light lost when he clips something
-const STUMBLE_WINDOW := 6.0 ## a second stumble this soon is the end
 const RUNNER_HALF := 0.35 ## half his width, for clipping
 const DASH_M := 300.0 ## the head start: metres the sun carries him...
 const DASH_MUL := 2.6 ## ...at this many times his speed...
@@ -102,6 +101,9 @@ var _run_flares := 0 ## how many times he flared
 var _jumps := 0
 var _slides := 0
 var _stumbles := 0
+var _stumbled_on := {} ## kind of danger → times he clipped one
+var _house_id := "dusk" ## the House he is in
+var _house_time := {} ## House → seconds in it this run
 var _lane := 0 ## the lane he's in or heading for: −1, 0, 1
 var _lane_from := 0 ## the lane he left (a clip sends him back)
 var _u := 0.0 ## metres across the road, easing toward his lane
@@ -196,6 +198,9 @@ var _shots := FileAccess.file_exists("user://dev_shots")
 ## Dev: `files/dev_video` plays the promo-video sequence (title, every House,
 ## the pack, dawn, the shop) by itself, printing "[video] name" at each cut.
 var _video := FileAccess.file_exists("user://dev_video")
+## Dev: `files/dev_pages` opens every page and dialog in turn, printing "[page] name"
+## for the host to screencap (with `files/dev_lang`, in any language).
+var _pages := OS.is_debug_build() and FileAccess.file_exists("user://dev_pages")
 var _force_blaze := -1.0 ## >= 0 holds a flare at that strength (shots)
 var _tour_seed := 0 ## the tour plays the same road every time
 var _page_scaled := false
@@ -230,6 +235,8 @@ func _ready() -> void:
 		GameUI.apply_language(FileAccess.get_file_as_string("user://dev_lang").strip_edges())
 	# The road first: it bakes on the worker threads while the rest is built.
 	Themes.choose_event("")
+	Tuning.load_saved()
+	Tuning.use("", save.runs)
 	world = World.new()
 	add_child(world)
 	world.chunk_added.connect(_on_chunk)
@@ -256,6 +263,8 @@ func _ready() -> void:
 		ads.configure(c.get("adsEnabled", false) or _dev_ads, int(c.get("interstitialEveryRuns", 4)), save.has_entitlement("no_ads"))
 		updates.set_min_build(int(c.get("minBuild", 0)))
 		# The server may switch a seasonal event on or off.
+		Tuning.receive(c)
+		ui.feel_every = int(c.get("feelEvery", 5))
 		var before := Themes.event_id()
 		Themes.choose_event(str(c.get("event", "")))
 		if Themes.event_id() != before and state == State.TITLE:
@@ -303,6 +312,9 @@ func _ready() -> void:
 		if state == State.RESULTS:
 			_leave_results(_go_title)
 		else:
+			if state == State.PAUSED: # gave up on this run
+				online.track("run_quit", {"mode": "daily" if daily_key != "" else "free", "distance": int(distance), "seconds": int(_run_time),
+					"house": _house_id, "tuning": Tuning.version, "runs": save.runs})
 			_go_title())
 	ui.again_pressed.connect(func(): _leave_results(_restart))
 	ui.settings_changed.connect(_on_settings_changed)
@@ -317,7 +329,7 @@ func _ready() -> void:
 			ui._open_settings())
 	updates.downloaded.connect(ui.show_update_ready)
 	ui.update_pressed.connect(updates.restart_into_update)
-	ui.set_flare_cost(FLARE_COST + 0.03)
+	ui.set_flare_cost(_flare_cost() + 0.03)
 	_boot_lap("UI")
 	store.products_changed.connect(func():
 		ads.no_ads = save.has_entitlement("no_ads")
@@ -360,6 +372,8 @@ func _ready() -> void:
 		_run_video()
 	elif _tour:
 		_run_tour()
+	elif _pages:
+		_run_pages()
 	elif _autopilot:
 		get_tree().create_timer(1.5).timeout.connect(_start_run)
 
@@ -375,9 +389,10 @@ var _first_run_armed := false ## a touch on the title before the beat cancels it
 
 func _launch() -> void:
 	# (Taps, screens and errors are tracked where they happen; see GameUI.SCREENS.)
-	var first := save.runs == 0 and not (_shots or _video or _tour or _autopilot)
+	var first := save.runs == 0 and not (_pages or _shots or _video or _tour or _autopilot)
 	_first_run_armed = first
 	await ui.play_splash()
+	_title_ready = true
 	_boot_lap("ready to play")
 	_warm_up()
 	if not first:
@@ -388,6 +403,29 @@ func _launch() -> void:
 		online.track("first_run_auto", {})
 		_start_run()
 	_first_run_armed = false
+
+const OFFERING_BEAT := 1.2 ## seconds on the title before the day's gift opens
+var _title_ready := false ## the splash is over
+var _offer_look := 0.0
+
+## The temple's gift opens by itself on the title, once each day, until it's
+## taken: after a cold start, after a run, or when a new day begins while the
+## game waits. Behind the icon alone, most players never found it.
+func _offer_the_day(delta: float) -> void:
+	_offer_look += delta
+	if _offer_look < 0.4:
+		return
+	_offer_look = 0.0
+	if not _title_ready or _title_t < OFFERING_BEAT or save.runs < 1 or ui.page_open() \
+			or _shots or _tour or _video or _pages or _autopilot:
+		return
+	var today := MayaCalendar.today_local()
+	if not save.offering_ready(today) or save.offering_shown == today:
+		return
+	save.offering_shown = today
+	save.save_to_disk()
+	online.track("offering_auto", {"day": save.offering_day + 1})
+	ui._open_offerings()
 
 ## What kind of player this is, on every Analytics event and crash report.
 func _describe_player() -> void:
@@ -459,6 +497,10 @@ func _reset_run(whole := true) -> void:
 		b.node.queue_free()
 	_bats.clear()
 	if not _road_dealt:
+		if Tuning.stale(daily_key, save.runs):
+			world.settle()
+			Tuning.use(daily_key, save.runs)
+			ui.set_flare_cost(_flare_cost() + 0.03)
 		world.reset(MayaCalendar.seed_for(daily_key) if daily_key != "" else (_tour_seed if _tour_seed != 0 else randi()), whole)
 	_road_dealt = false
 	if not whole:
@@ -478,6 +520,9 @@ func _reset_run(whole := true) -> void:
 	_jumps = 0
 	_slides = 0
 	_stumbles = 0
+	_house_time = {}
+	_house_id = "dusk"
+	_stumbled_on = {}
 	_lane = 0
 	_lane_from = 0
 	_u = 0.0
@@ -574,8 +619,8 @@ func _start_run() -> void:
 		get_tree().create_timer(3.5).timeout.connect(ui.hide_dash)
 	_run_frames = 0
 	_run_ms = 0.0
-	online.track("run_start", {"mode": "daily" if daily_key != "" else "free", "runs": save.runs, "runner": save.character})
-	online.firebase.crash_keys({"mode": "daily" if daily_key != "" else "free", "road_seed": world.seed, "died_of": ""})
+	online.track("run_start", {"mode": "daily" if daily_key != "" else "free", "runs": save.runs, "runner": save.character, "tuning": Tuning.version, "gentle": Tuning.gentle})
+	online.firebase.crash_keys({"mode": "daily" if daily_key != "" else "free", "road_seed": world.seed, "tuning": Tuning.version, "died_of": ""})
 	if not _shots:
 		get_tree().create_timer(0.9).timeout.connect(func():
 			if state == State.RUNNING:
@@ -718,6 +763,13 @@ func _second_wind(paid_by_ad := false) -> void:
 	sfx.play(Sfx.FLARE)
 	ui.flash_flare()
 
+## {"dusk": 17.2, "bats": 6.0} → "dusk:17 bats:6", for the server and Analytics.
+static func _tally(d: Dictionary) -> String:
+	var out := PackedStringArray()
+	for k: String in d:
+		out.append("%s:%d" % [k, roundi(d[k])])
+	return " ".join(out)
+
 ## The run's place in the nights, as the results page and the leaderboards
 ## write it.
 func _night_line() -> String:
@@ -745,6 +797,8 @@ func _finish_run() -> void:
 		"jumps": _jumps, "slides": _slides, "close": _close, "stumbles": _stumbles,
 	})
 	save.save_to_disk()
+	ui.run_facts = {"house": _house_id, "cause": death_cause, "distance": metres, "tuning": Tuning.version,
+		"mode": "daily" if daily_key != "" else "free", "runs": save.runs}
 	ui.show_results(tr(death_cause), metres, coins, save.best, is_best, daily_info, new_glyphs, _night_line())
 	_maybe_ask_review(is_best, metres)
 	online.submit_run({
@@ -753,11 +807,13 @@ func _finish_run() -> void:
 		"dusk": snappedf(dusk, 0.001), "cause": death_cause,
 		"ruleset": RULESET, "jumps": _jumps, "slides": _slides, "stumbles": _stumbles,
 		"headStart": int(_head_start),
+		"tuning": Tuning.version, "house": _house_id, "houses": _tally(_house_time),
 	})
 	online.track("run_end", {"mode": "daily" if daily_key != "" else "free", "distance": metres, "drops": coins,
 		"flares": _run_flares, "cause": death_cause, "second_wind": _second_wind_used, "glyphs": new_glyphs.size(),
 		"nights": snappedf(Nights.progress(distance), 0.01), "seconds": int(_run_time), "best": is_best, "runs": save.runs,
 		"jumps": _jumps, "slides": _slides, "stumbles": _stumbles, "head_start": _head_start > 0.0,
+		"tuning": Tuning.version, "gentle": Tuning.gentle, "house": _house_id, "houses": _tally(_house_time), "stumbled_on": _tally(_stumbled_on),
 		"fps": roundi(_run_frames * 1000.0 / _run_ms) if _run_ms > 0.0 else 0})
 	for id in new_glyphs:
 		online.track("glyph_earned", {"id": id})
@@ -865,6 +921,11 @@ func _process(delta: float) -> void:
 	match state:
 		State.TITLE:
 			_title_t += delta
+			_offer_the_day(delta)
+			# The dashboard changed the game: build the road again before he runs it.
+			if _title_ready and _title_t > 0.3 and daily_key == "" and Tuning.stale("", save.runs) and not ui.page_open() \
+					and not (_first_run_armed or _shots or _tour or _video or _pages):
+				_go_title()
 			runner.raise = 0.0
 			runner.animate(delta, 0.0)
 			light_r = 4.0
@@ -936,7 +997,9 @@ func _step_run(delta: float) -> void:
 			_shield_t = 1.2
 	distance = maxf(s, 0.0)
 	world.ensure(s)
-	var h: Dictionary = Themes.house("dusk") if s < 0.0 else Nights.house(s, world.seed)
+	_house_id = "dusk" if s < 0.0 else Nights.house_id(s, world.seed)
+	_house_time[_house_id] = _house_time.get(_house_id, 0.0) + delta
+	var h: Dictionary = Themes.house(_house_id)
 
 	if _autopilot:
 		_drive(delta)
@@ -950,7 +1013,7 @@ func _step_run(delta: float) -> void:
 
 	# The light drains by itself; flares spend it in lumps.
 	if s > 0.0 and not at.dawn and not dashing:
-		light -= DRAIN * h.drain * Market.drain_scale(save) * delta
+		light -= DRAIN * Tuning.mul("light_drain") * h.drain * Market.drain_scale(save) * delta
 	light = clampf(light, 0.0, 1.0)
 	var glow: float = h.ember * GLOW * (0.4 + 0.6 * sqrt(light))
 	light_r = lerpf(glow, FLARE_R, blaze)
@@ -1235,15 +1298,16 @@ func _check_hazards() -> bool:
 				_blow_s = front
 				_die(CAUSES[o.kind])
 				return true
-			if _stumble(o.lane):
+			if _stumble(o.lane, o.kind):
 				return true
 	return false
 
 ## Clipped something: thrown back to the lane he came from, light knocked out
 ## of the stone. Twice in a short while and the dark has him. Returns true when
 ## that ended the run.
-func _stumble(blocked_lane: int) -> bool:
+func _stumble(blocked_lane: int, on: String) -> bool:
 	_stumbles += 1
+	_stumbled_on[on] = _stumbled_on.get(on, 0) + 1
 	_combo = 0
 	# Bounce out of an occupied destination. If we were already dodging
 	# away from this obstacle, keep going toward the clear lane.
@@ -1254,7 +1318,7 @@ func _stumble(blocked_lane: int) -> bool:
 	sfx.vibrate(save, 50)
 	ui.flash_danger()
 	runner.stagger(World.lane_u(blocked_lane) - _u)
-	if _stumble_t < STUMBLE_WINDOW:
+	if _stumble_t < Tuning.number("stumble_window_s"):
 		_pack_caught = true
 		_die("Stumbled, and the pack caught him", false, true)
 		return true
@@ -1300,7 +1364,7 @@ func _collect() -> void:
 				if not save.saver and not camera.is_position_behind(p):
 					ui.collect_drop(camera.unproject_position(p))
 				coins += 1
-				light = minf(light + DROP_LIGHT * Market.drop_scale(save), 1.0)
+				light = minf(light + DROP_LIGHT * Tuning.mul("drop_light") * Market.drop_scale(save), 1.0)
 				sfx.play(Sfx.COIN)
 				# A whole line: a bonus for staying on it.
 				var tid: int = d.get("trail", 0)
@@ -1308,7 +1372,7 @@ func _collect() -> void:
 					_strings[tid] = _strings.get(tid, 0) + 1
 					if _strings[tid] == int(d.get("of", 5)):
 						coins += STRING_BONUS
-						light = minf(light + DROP_LIGHT * 3.0, 1.0)
+						light = minf(light + DROP_LIGHT * Tuning.mul("drop_light") * 3.0, 1.0)
 						ui.pop(tr("Sun-string  +%d") % STRING_BONUS)
 						sfx.play(Sfx.BLAZE)
 
@@ -1372,7 +1436,7 @@ func _warn_jaguar(j: Dictionary, p: Vector3) -> void:
 		var land: float = -p.z - back
 		var target := world.point(land, World.lane_u(_lane))
 		# Leave time to see the tell, clear the leap, then react on the road.
-		if -target.z - s < speed * (JAG_WARN + JAG_LEAP + 0.39) + 0.8:
+		if -target.z - s < speed * (_jag_warn() + JAG_LEAP + 0.39) + 0.8:
 			break
 		if not world.clear(land, over, 1.4):
 			continue
@@ -1453,7 +1517,7 @@ func _step_jaguars(delta: float, _h: Dictionary, _at: Dictionary) -> void:
 					j.t = 0.0
 					j.node.crouch(0.0)
 				else:
-					j.t = minf(j.t + delta / JAG_WARN, 1.0)
+					j.t = minf(j.t + delta / _jag_warn(), 1.0)
 					j.node.crouch(j.t)
 					if j.t >= 1.0:
 						j.state = "leap"
@@ -1503,7 +1567,7 @@ func _step_jaguars(delta: float, _h: Dictionary, _at: Dictionary) -> void:
 			else:
 				_die("Caught by a jaguar in the dark", false, true)
 			return
-		if _stumble(j.lane):
+		if _stumble(j.lane, "jaguar"):
 			return
 
 ## The pack behind him: out of sight while the stone burns bright, closer as
@@ -1513,7 +1577,7 @@ func _step_pack(delta: float, at: Dictionary) -> bool:
 	var want := PACK_FAR + 6.0
 	if s > Nights.START_CLEAR and not at.dawn:
 		want = lerpf(PACK_NEAR + 0.9, PACK_FAR, smoothstep(0.08, 0.5, light))
-		if _stumble_t < STUMBLE_WINDOW:
+		if _stumble_t < Tuning.number("stumble_window_s"):
 			want = minf(want, PACK_NEAR)
 		if light <= 0.0:
 			want = 0.0
@@ -1599,7 +1663,7 @@ func _nearest_jaguar() -> float:
 func _step_bats(delta: float, h: Dictionary, at: Dictionary) -> void:
 	if s > Nights.START_CLEAR and not at.dawn:
 		if blaze > 0.55:
-			_attraction += delta * 0.42 * h.bat * (1.0 + 0.08 * (at.n - 1))
+			_attraction += delta * 0.42 * Tuning.mul("bats") * h.bat * (1.0 + 0.08 * (at.n - 1))
 		else:
 			_attraction = maxf(0.0, _attraction - delta * 0.8)
 		if _attraction >= 1.0:
@@ -2288,17 +2352,23 @@ func _slide() -> void:
 	_act_t = _run_time
 	_learn("slide")
 
+func _flare_cost() -> float:
+	return FLARE_COST * Tuning.mul("flare_cost")
+
+func _jag_warn() -> float:
+	return JAG_WARN * Tuning.mul("jaguar_warning")
+
 ## A tap: the Sunstone flares, throwing its light far down the road. It costs
 ## light, so with too little left it only fizzles.
 func _flare() -> void:
 	if state != State.RUNNING or _dash_to > 0.0 or _flare_cd > 0.0:
 		return
 	_flare_cd = FLARE_CD
-	if light <= FLARE_COST + 0.03 and not _invincible:
+	if light <= _flare_cost() + 0.03 and not _invincible:
 		sfx.play(Sfx.FIZZLE)
 		ui.pop(tr("Too little light"))
 		return
-	light = maxf(light - FLARE_COST, 0.02)
+	light = maxf(light - _flare_cost(), 0.02)
 	_flare_t = FLARE_TIME
 	_run_flares += 1
 	_confirm_move(Vector2.ZERO, 23)
@@ -2317,6 +2387,8 @@ func _notification(what: int) -> void:
 				online.flush_now()
 		NOTIFICATION_APPLICATION_RESUMED:
 			if _left_at > 0.0:
+				if Time.get_unix_time_from_system() - _left_at > 300.0:
+					online.refresh_config()
 				online.track("app_return", {"away": int(Time.get_unix_time_from_system() - _left_at)})
 				_left_at = 0.0
 				_back_ms = Time.get_ticks_msec()
@@ -2330,13 +2402,14 @@ func _notification(what: int) -> void:
 ## Android back (routed through the UI layer, which keeps listening while the
 ## tree is paused): pause, resume, close a modal, or leave.
 func _on_back() -> void:
+	if ui.close_modal():
+		return
 	if state == State.RUNNING:
 		_pause()
 	elif state == State.PAUSED:
 		_resume()
 	elif state == State.TITLE:
-		if not ui.close_modal():
-			get_tree().quit()
+		get_tree().quit()
 	elif state == State.OFFER:
 		_finish_run() # back declines the second wind
 	elif state == State.RESULTS:
@@ -2799,6 +2872,25 @@ func _run_video() -> void:
 	print("[video] done")
 
 # ------------------------------------------------------------ store shots ---
+
+func _run_pages() -> void:
+	await _wait(5.0)
+	ui.feel_every = 1
+	for page: Array in [["settings", ui._open_settings], ["developer", ui._open_developer], ["language", ui._open_language],
+			["howto", ui._open_howto], ["legal", ui._open_legal], ["account", ui._open_account], ["email", ui._open_email],
+			["push", ui.ask_for_push], ["records", ui._open_records], ["daily", ui._open_daily], ["glyphs", ui._open_glyphs],
+			["offerings", ui._open_offerings], ["ranks", ui._open_ranks], ["shop", ui._open_market],
+			["gift", ui.show_reward_offer.bind(50)], ["wind", ui.show_second_wind.bind(100, 500)], ["pause", ui.show_pause],
+			["results", ui.show_results.bind("Hit a stone wall", 12420, 80, 14900, false, {}, [] as Array[String], "Night 2, 40% to dawn")]]:
+		page[1].call()
+		await _wait(1.6)
+		print("[page] ", page[0])
+		await _wait(1.6)
+		if page[0] == "push":
+			ui._confirm_page.visible = false # closing it properly would turn reminders off
+		ui.close_modal()
+	ui.show_title(save)
+	print("[page] done")
 
 ## Freezes the frame for the host to capture, then carries on.
 func _hold(name: String) -> void:

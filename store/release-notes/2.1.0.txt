@@ -1,0 +1,72 @@
+<en-US>
+• The temple's daily gift now opens by itself, so you never miss a day
+• Every page has a clear close button
+• New: meet the developer, in Settings
+• Fixes and polish
+</en-US>
+<hi-IN>
+• मंदिर का रोज़ का तोहफ़ा अब अपने आप खुलता है, ताकि कोई दिन न छूटे
+• हर पेज पर साफ़ दिखने वाला बंद करने का बटन
+• नया: सेटिंग्स में डेवलपर से मिलो
+• सुधार और निखार
+</hi-IN>
+<bn-BD>
+• মন্দিরের প্রতিদিনের উপহার এখন নিজে থেকেই খোলে, তাই কোনো দিন বাদ যাবে না
+• প্রতিটি পাতায় স্পষ্ট বন্ধ করার বোতাম
+• নতুন: সেটিংসে ডেভেলপারের সঙ্গে পরিচয়
+• ত্রুটি সংশোধন ও উন্নতি
+</bn-BD>
+<ar>
+• هدية المعبد اليومية تفتح الآن وحدها كي لا يفوتك يوم
+• زر إغلاق واضح في كل صفحة
+• جديد: تعرّف على المطوّر من الإعدادات
+• إصلاحات وتحسينات
+</ar>
+<pt-BR>
+• O presente diário do templo agora abre sozinho, para você não perder nenhum dia
+• Todas as páginas têm um botão de fechar bem visível
+• Novo: conheça o desenvolvedor, em Ajustes
+• Correções e melhorias
+</pt-BR>
+<id>
+• Hadiah harian kuil kini terbuka sendiri, jadi tidak ada hari yang terlewat
+• Setiap halaman punya tombol tutup yang jelas
+• Baru: kenalan dengan developer, di Pengaturan
+• Perbaikan dan penyempurnaan
+</id>
+<es-419>
+• El regalo diario del templo ahora se abre solo, para que no pierdas ningún día
+• Todas las páginas tienen un botón de cerrar bien visible
+• Nuevo: conoce al desarrollador, en Ajustes
+• Correcciones y mejoras
+</es-419>
+<tr-TR>
+• Tapınağın günlük hediyesi artık kendiliğinden açılıyor, hiçbir günü kaçırma
+• Her sayfada net bir kapatma düğmesi
+• Yeni: Ayarlar'da geliştiriciyle tanış
+• Düzeltmeler ve iyileştirmeler
+</tr-TR>
+<ru-RU>
+• Ежедневный дар храма теперь открывается сам, и ни один день не пропадёт
+• На каждой странице есть заметная кнопка закрытия
+• Новое: страница о разработчике в настройках
+• Исправления и улучшения
+</ru-RU>
+<de-DE>
+• Das tägliche Geschenk des Tempels öffnet sich jetzt von selbst, so verpasst du keinen Tag
+• Jede Seite hat einen gut sichtbaren Schließen-Knopf
+• Neu: Wer dahintersteckt, in den Einstellungen
+• Fehlerbehebungen und Feinschliff
+</de-DE>
+<it-IT>
+• Il dono quotidiano del tempio ora si apre da solo, così non perdi neanche un giorno
+• Ogni pagina ha un pulsante di chiusura ben visibile
+• Novità: conosci lo sviluppatore, nelle impostazioni
+• Correzioni e rifiniture
+</it-IT>
+<vi>
+• Quà hằng ngày của ngôi đền nay tự mở, để bạn không bỏ lỡ ngày nào
+• Trang nào cũng có nút đóng rõ ràng
+• Mới: gặp nhà phát triển trong phần Cài đặt
+• Sửa lỗi và cải thiện
+</vi>

@@ -226,3 +226,59 @@ your account
 
 # game_ui.gd: LANGUAGES (the "follow the phone" choice)
 Phone language
+
+# game_ui.gd: the Meet the developer page
+Send feedback
+Rate Sunstone
+Website
+More games
+
+# game_ui.gd: settings switches, HOWTO, Records rows, RANK_BOARDS, MONTHS
+Music
+Sound
+Vibration
+Battery saver
+Swipe left or right
+Change lane. Go round fallen stelae, obsidian blades and stone jaguars.
+Swipe up
+Jump over low walls and pits.
+Swipe down
+Slide under stone lintels and diving bats. In the air, it drops you straight down.
+Tap to flare
+Your light reaches far down the road and jaguars freeze to stone. Each flare costs light: below the red mark on the sun it only fizzles.
+Your light
+It's how far you can see, and it fades as you run. Run through sun-drops to feed it. A whole line pays a bonus.
+The pack behind you
+Stone jaguars follow you. They close in when your light is low or you stumble. If your light goes out, they catch you.
+One wrong move
+Run into anything head-on and the night is over. Clip something while changing lanes and you stumble; stumble twice in a row and the pack has you.
+Close calls
+Dodge at the very last moment for extra sun-drops. Several in a row pay more.
+Make it to dawn
+Each night is three Houses of Xibalba, each with its own dangers. Survive them and the sun rises; then the next night begins, faster.
+Best distance
+Runs
+Distance run
+Sun-drops gathered
+Most in one run
+Flares
+Deepest night
+Time in Xibalba
+Dusk
+Today
+Week
+All
+January
+February
+March
+April
+May
+June
+July
+August
+September
+October
+November
+December
+Caught by the jaguars
+Notifications

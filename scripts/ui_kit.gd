@@ -114,7 +114,34 @@ static func wrapped(text: String, font: Font, size: int, color: Color, pos: Vect
 	l.custom_minimum_size = Vector2(width, 0)
 	l.size = Vector2(width, height)
 	l.position = pos
+	_snug(l)
+	# Some languages need more room than the page was drawn for.
+	while height > 0.0 and l.label_settings.font_size > 17 and text_height(l) > height * 1.08:
+		l.label_settings.font_size -= 1
+		_snug(l)
 	return l
+
+## Arabic, Hindi and Bengali come from fonts with much taller lines: draws them
+## as far apart as Nunito's, so text takes the room it was given.
+static func _snug(l: Label) -> void:
+	var ls := l.label_settings
+	ls.line_spacing = minf(3.0, ls.font_size * 1.42 + 3.0 - _lines(l).y)
+
+## How tall a wrapping label's lines are together.
+static func text_height(l: Label) -> float:
+	var m := _lines(l)
+	return m.x * (m.y + l.label_settings.line_spacing)
+
+## How many lines a wrapping label breaks into, and how tall the tallest is. (A
+## label itself only knows once it's in the scene.)
+static func _lines(l: Label) -> Vector2:
+	var p := TextParagraph.new()
+	p.width = l.size.x
+	p.add_string(l.text, l.label_settings.font, l.label_settings.font_size)
+	var tallest := 0.0
+	for i in p.get_line_count():
+		tallest = maxf(tallest, p.get_line_ascent(i) + p.get_line_descent(i))
+	return Vector2(p.get_line_count(), tallest)
 
 ## "1240" → "1,240".
 static func thousands(n: int) -> String:
@@ -636,9 +663,12 @@ class GlyphIcon:
 
 	func _gui_input(event: InputEvent) -> void:
 		if event is InputEventScreenTouch or event is InputEventMouseButton:
+			# A tap arrives as a touch and again as an emulated click: act once, or
+			# closing one page would also close the page under it.
+			var was := _down
 			_down = event.pressed
 			queue_redraw()
-			if not event.pressed and Rect2(Vector2.ZERO, size).has_point(event.position):
+			if was and not event.pressed and Rect2(Vector2.ZERO, size).has_point(event.position):
 				UiKit.tapped(self, str(Icon.keys()[icon]).to_lower())
 				pressed.emit()
 			accept_event()

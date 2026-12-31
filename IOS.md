@@ -19,6 +19,11 @@ own errors go to our server alone. sunstone-api must be deployed first.
   find the player in the dashboard (Players, platform iPhone) and check that the
   device, version, screens, taps and `ad_revenue` are there. Leaving for an ad must
   not show as `app_leave`.
+- Also new: an X on every page (check it clears the Dynamic Island on the tall ones),
+  the day's Offerings opening by themselves on the title, and Settings -> Meet the
+  developer (its "More games" opens the App Store developer page, Rate the review page).
+- Difficulty comes from the dashboard's Levels page (`scripts/tuning.gd`): nothing to do on
+  iOS, but check one run after a change there.
 - App Store Connect -> App Privacy: with the game's own server now storing device
   model, taps and errors with the account, check that Product Interaction, Other
   Usage Data, Other Diagnostic Data and Device ID answers cover it. Ask the owner.

@@ -69,6 +69,18 @@ func _tap(b: Control) -> void:
 		e.position = b.size / 2.0
 		b._gui_input(e)
 
+## Where a label's words are, whatever the size of its box.
+func _ink(l: Label) -> Rect2:
+	var box := l.get_global_rect()
+	var w := minf(l.get_minimum_size().x * l.get_global_transform().get_scale().x, box.size.x)
+	if l.horizontal_alignment == HORIZONTAL_ALIGNMENT_RIGHT:
+		box.position.x = box.end.x - w
+	elif l.horizontal_alignment == HORIZONTAL_ALIGNMENT_CENTER:
+		box.position.x += (box.size.x - w) * 0.5
+	if l.autowrap_mode == TextServer.AUTOWRAP_OFF:
+		box.size.x = w
+	return box
+
 func _initialize() -> void:
 	await process_frame
 	_expect(server.listen(PORT, "127.0.0.1") == OK, "the pretend server started")
@@ -89,7 +101,7 @@ func _initialize() -> void:
 	await _wait(0.4)
 
 	# Every page: named, and every button on it has an id.
-	var pages := {"settings": ui._open_settings, "language": ui._open_language, "howto": ui._open_howto, "legal": ui._open_legal,
+	var pages := {"settings": ui._open_settings, "developer": ui._open_developer, "language": ui._open_language, "howto": ui._open_howto, "legal": ui._open_legal,
 		"account": ui._open_account, "email": ui._open_email, "records": ui._open_records, "daily_dusk": ui._open_daily,
 		"glyphs": ui._open_glyphs, "offerings": ui._open_offerings, "ranks": ui._open_ranks, "shop": ui._open_market,
 		"confirm": ui.ask_for_push, "pause": ui.show_pause, "run": ui.show_hud, "second_wind": ui.show_second_wind.bind(100, 500),
@@ -104,9 +116,20 @@ func _initialize() -> void:
 				ui._fill_market()
 				for b in _buttons(ui):
 					_expect(b.id != "", "a button on the %s shelf has an id (%s)" % [ui.market_tabs[i], b.text])
-			ui._market.visible = false
 		for b in _buttons(ui):
 			_expect(b.id != "", "a button on %s has an id (%s)" % [name, b.text])
+		# Every page over the game has the X, on its own top corner, and it closes just that page.
+		if name != "run":
+			var xs := ui.find_children("*", "Control", true, false).filter(func(c): return c is UiKit.GlyphIcon and c.icon == UiKit.GlyphIcon.Icon.CLOSE and c.is_visible_in_tree() and not c.is_queued_for_deletion())
+			_expect(xs.size() >= 1, "%s has an X" % name)
+			for x: Control in xs:
+				for l: Label in ui.find_children("*", "Label", true, false):
+					if l.is_visible_in_tree() and not l.is_queued_for_deletion() and x.get_parent().is_ancestor_of(l):
+						_expect(not _ink(l).intersects(x.get_global_rect().grow(-10.0)), "'%s' on %s is clear of the X" % [l.text, name])
+			if xs.size() == 1 and name not in ["pause", "second_wind", "results"]:
+				_tap(xs[0])
+				await process_frame
+				_expect(ui._screen_now() != name, "the X closes %s" % name)
 		while ui.close_modal():
 			pass
 	print("%d screens named, every button has an id" % pages.size())
@@ -122,6 +145,20 @@ func _initialize() -> void:
 	_expect(taps.any(func(e): return e.props.button == "swipe_firm" and e.props.screen == "settings"), "a tap is counted")
 	var kept := online._events + got
 	_expect(kept.any(func(e): return e.name == "setting" and e.props.name == "swipe" and e.props.value == "firm"), "a setting is counted")
+
+	# "How was that run?" comes from the third run on, then every fifth, and its answer carries the run's facts.
+	ui.close_modal()
+	ui.run_facts = {"house": "bats", "cause": "Hit a stone wall", "tuning": 3}
+	for runs in [2, 3, 5, 8]:
+		save.runs = runs
+		ui.show_results("Hit a stone wall", 420, 80, 900, false)
+		await _wait(0.2)
+		var asked := _buttons(ui).filter(func(b): return b.id == "feel_hard" and b.is_visible_in_tree())
+		_expect(asked.size() == (1 if runs in [3, 8] else 0), "asked how it was after run %d: %d" % [runs, asked.size()])
+		if runs == 8 and not asked.is_empty():
+			_tap(asked[0])
+	var felt := (online._events + got).filter(func(e): return e.name == "run_feel")
+	_expect(felt.size() == 1 and felt[0].props.get("answer") == "hard" and felt[0].props.get("house") == "bats" and felt[0].props.get("tuning") == 3, "the answer is counted with the run's facts: %s" % [felt])
 
 	# Everything gets through, once, under one session, with the phone described.
 	online._flush_events()

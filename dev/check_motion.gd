@@ -176,7 +176,7 @@ class TestRun:
 		if absf(_u + Nights.LANE_W) > 0.005:
 			return false
 		# A side clip on the way out of the centre lane must not send us back.
-		_stumble(0)
+		_stumble(0, "wall")
 		if _lane != -1:
 			return false
 		_jump()

@@ -7,7 +7,8 @@ class_name Nights
 ## Everything here is a function of the distance along the road ([s], metres)
 ## and the run's seed, never of how the player ran: a seed always builds the
 ## same nights (the daily dusk depends on it), and the server can reason about
-## distances alone.
+## distances alone. The dashboard can scale all of it (tuning.gd); the numbers
+## here are the game as built.
 
 const DAWN_LEN := 48.0 ## metres of safe sunrise road between two nights
 const START_CLEAR := 34.0 ## the first metres of a run hold no danger
@@ -76,11 +77,11 @@ const LATER := ["gloom", "knives", "cold", "jaguars", "bats", "fire"]
 
 ## Seconds a night lasts at its own pace; nights grow longer and faster.
 static func duration(n: int) -> float:
-	return minf(80.0, 50.0 + 6.0 * (n - 1))
+	return minf(80.0, 50.0 + 6.0 * (n - 1)) * Tuning.night
 
 ## Running speed [t] (0..1) of the way through night [n].
 static func speed(n: int, t: float) -> float:
-	return minf(MAX_SPEED, 10.0 + 1.25 * (n - 1) + 1.5 * clampf(t, 0.0, 1.0))
+	return minf(MAX_SPEED, (10.0 + 1.25 * Tuning.growth * (n - 1) + 1.5 * clampf(t, 0.0, 1.0)) * Tuning.speed)
 
 ## Metres of road in night [n].
 static func length(n: int) -> float:
@@ -122,9 +123,12 @@ static func speed_at(s: float) -> float:
 ## causeway, then jaguars, then bats.
 static func plan(n: int, seed: int) -> Array:
 	if n == 1:
-		return ["dusk", "jaguars", "bats"]
+		return Tuning.first_night
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash([seed, n, "houses"])
+	var weights := LATER.map(func(id: String) -> float: return Tuning.mul("house_" + id))
+	if weights.min() != weights.max():
+		return _draw_houses(rng, weights)
 	var pool := LATER.duplicate()
 	for i in range(pool.size() - 1, 0, -1):
 		var j := rng.randi_range(0, i)
@@ -132,6 +136,31 @@ static func plan(n: int, seed: int) -> Array:
 		pool[i] = pool[j]
 		pool[j] = tmp
 	return pool.slice(0, 3)
+
+## Three different Houses, the heavier ones more often. One at 0 comes only when
+## there aren't three others.
+static func _draw_houses(rng: RandomNumberGenerator, weights: Array) -> Array:
+	var pool := LATER.duplicate()
+	var out := []
+	while out.size() < 3:
+		var total := 0.0
+		for w: float in weights:
+			total += w
+		var i := 0
+		if total > 0.0:
+			var roll := rng.randf() * total
+			for k in weights.size():
+				if weights[k] <= 0.0:
+					continue
+				i = k
+				roll -= weights[k]
+				if roll <= 0.0:
+					break
+		else:
+			i = rng.randi_range(0, pool.size() - 1)
+		out.append(pool.pop_at(i))
+		weights.remove_at(i)
+	return out
 
 ## The House id at [s] (the last House of the night during its dawn).
 static func house_id(s: float, seed: int) -> String:

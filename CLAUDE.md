@@ -50,6 +50,7 @@ scripts/
   game_ui.gd            screens (title + menu, HUD with night/House/dawn track
                         and banners, pause, settings, results, Daily dusk,
                         Offerings, Glyphs, Market, Records, Second wind)
+  tuning.gd             how hard the game is, set from the dashboard (Levels page)
   save_data.gd          versioned JSON save (+ .bak fallback)
   maya_calendar.gd      tzolk'in day names, UTC/local day keys, daily seeds
   glyphs.gd             the 24 glyphs (achievements), earned by nights/moves
@@ -169,6 +170,9 @@ tools/make_paper.py     the tileable codex bark-paper texture (UI)
   (`save.push_on`). The phone (token, UTC offset, on/off) goes to
   `PUT /push/device` whenever it changes and on resume; sign-out forgets it.
   What to send and when is the server's job (sunstone-api `Push/`).
+- **Every page has an X.** `GameUI._modal(height, dim, close)` draws it and the back button
+  presses it (`close_modal`); pass `close` when closing means more than hiding.
+  `dev/check_analytics.gd` checks each page has one that works, with no text under it.
 - **Analytics and crashes.** `online.track(name, props)` is the one way to count
   something. It goes to our server (the dashboard, sunstone-api `dashboard/`) and to
   Firebase (`firebase.gd`, plugin `logEvent`/`setUser`/`setUserProperty`/`crashLog`/
@@ -179,7 +183,7 @@ tools/make_paper.py     the tileable codex bark-paper texture (UI)
     (English snake_case, never translated).
   - **Names are shared with the server**: its reports read `ad_watch`, `ad_offer`,
     `ad_show`, `ad_revenue`, `shop_open`, `purchase_start`, `purchase_result`,
-    `market_buy`, `boost_buy`, `screen_open`, `game_error`. Rename both sides together.
+    `market_buy`, `boost_buy`, `screen_open`, `game_error`, `run_feel`, `run_quit`. Rename both sides together.
   - **To Analytics** an event goes as Google's own where there is one
     (`Firebase.standard`: `screen_view`, `level_start/end`, `post_score`,
     `tutorial_begin/complete`, `earn/spend_virtual_currency`, ...). `OURS_ONLY` events
@@ -231,6 +235,21 @@ tools/make_paper.py     the tileable codex bark-paper texture (UI)
   `double_offering`, `double_glyph`.
 - **Second wind**: once per run — rise past what ended it, nearby jaguars gone,
   light ≥ 0.6, 1.5 s shield.
+- **Difficulty from the dashboard** (`tuning.gd`, since 2.1.0): the numbers above are the
+  game as built. `/config` sends `tuning` (free runs) and `daily` (today's daily dusk,
+  fixed at midnight UTC so the road stays the same for everyone), each a numbered set of
+  what differs. Read a number through `Tuning.mul()` / `number()` where it's used; add a
+  knob in `Tuning.KNOBS` **and** `sunstone-api` `Config/GameSettings.cs` with the same
+  name, default and limits (an API test compares them). A set takes effect on the next
+  road, never mid-run. Every run is sent with its set, the House it ended in and the
+  seconds in each. `dev/check_tuning.gd` proves that set 0 is the game as built
+  (`dev/road_as_built.txt`; a deliberate change to the road needs new hashes) and that
+  every extreme stays passable.
+- **"How was that run?"** (`GameUI._ask_feel`) sits above the results after the third run,
+  then every `feelEvery` runs: `run_feel`. Leaving from the pause page is `run_quit`.
+- **Offerings** open by themselves on the title once each local day until taken
+  (`game.gd _offer_the_day`, `save.offering_shown`): `offering_auto`.
+
 ## The look
 
 - `codex.gd` uses a fixed sun with continuous shading, warm rim light on
@@ -279,7 +298,12 @@ Egypt, Brazil, Ethiopia, Philippines, Indonesia, Pakistan, US, Türkiye, ...
 - **Fonts:** Dela Gothic One and Nunito cover Latin, Cyrillic and Vietnamese. Noto
   Sans Devanagari, Bengali and Arabic (`assets/fonts/`, OFL) are fallbacks set in
   `UiKit.display_font()` / `text_font()`.
-- **Fitting text:** `GlyphButton` shrinks its text to fit the button. Other
+- **Check:** `dev/check_languages.gd` opens every page in Arabic and lists what is still
+  English; with `-- hi` (any language) it lists paragraphs that outgrow their room. Run it
+  for all of them after adding text. (Until 2.1.0 How to play, the settings switches,
+  Records and the Ranks tabs were English everywhere.)
+- **Fitting text:** `UiKit.wrapped` with a height shrinks to it and evens out the tall
+  lines of Arabic, Hindi and Bengali. `GlyphButton` shrinks its text to fit the button. Other
   one-line labels use `UiKit.fit`.
 - **Language picker:** Settings → Language (`GameUI.LANGUAGES`, `save.lang`; ""
   follows the phone). Changing it reloads the scene.
@@ -335,7 +359,9 @@ adb -s R83X309RLNR shell monkey -p com.pranta.sunstone -c android.intent.categor
   is ~9 ms; Compatibility targets 60 fps. Verify pacing with
   `dumpsys SurfaceFlinger --latency '<SurfaceView layer>'` — every interval
   should be one vsync.
-- **Dev switches:** `files/dev_light` (e.g. `0.3`) sets the starting light;
+- **Dev switches:** `files/dev_pages` opens every page in turn and logs `[page] <name>`
+  (for screenshots); `files/api_base` holds another server's address, e.g. a test API
+  over `adb reverse`; `files/dev_light` (e.g. `0.3`) sets the starting light;
   `files/dev_untaught` shows every hint again; `files/dev_pack` keeps the pack
   at his heels. `files/dev_video` plays the promo-video sequence by itself
   (see `store/video/tools/README.md`). Debug builds log `[coach]` lessons and deaths (for scripted
@@ -467,7 +493,9 @@ shelf is hidden on iOS (`GameUI.market_tabs`). iOS store art: `store/appstore/`.
 
 - **2.1.0 (build 16 on both), prepared 2026-12-31, not released**: counts every
   screen, tap, setting, ad and purchase step for the new dashboard; proper Firebase
-  Analytics and Crashlytics; the dashboard's live switches (`/config`: adOffers,
+  Analytics and Crashlytics; an X on every page; the day's Offerings opening by
+  themselves; Meet the developer; difficulty from the dashboard; the last English texts
+  translated; the dashboard's live switches (`/config`: adOffers,
   adFreeRuns, adMinGapSeconds, firstRunAuto, reviewPrompt). Deploy sunstone-api first.
   The build number is in `project.godot` (`config/build`) and every export preset.
 - **2.0.2 (build 15 on both)**: faster startup, nine deaths, more "Watch ad" offers.

@@ -106,6 +106,11 @@ func reset(run_seed: int, whole := true) -> void:
 		for c in _chunks:
 			_finish(c)
 
+## Waits for every bake under way, before something they read changes.
+func settle() -> void:
+	for c in _chunks:
+		_join_bake(c)
+
 ## Waits for the chunks that start before [s].
 func finish_near(s: float) -> void:
 	for c in _chunks:
@@ -323,7 +328,7 @@ func _deal_until(upto: float) -> void:
 		var at := Nights.locate(maxf(s, 0.0))
 		var prog: float = (at.n - 1) + at.t
 		var v := Nights.speed(at.n, at.t)
-		_next_ev += v * _ev.randf_range(0.95, 1.45) / (1.0 + 0.06 * minf(prog, 6.0))
+		_next_ev += v * _ev.randf_range(0.95, 1.45) * Tuning.gap / (1.0 + 0.06 * minf(prog, 6.0))
 		if s < Nights.START_CLEAR:
 			if s > 8.0 and s < 20.0:
 				_drop_line(s, 0, 5)
@@ -334,16 +339,18 @@ func _deal_until(upto: float) -> void:
 			continue
 		if s > Nights.start(at.n) + Nights.length(at.n) - 8.0 or _near_gate(s):
 			continue
-		var h := Nights.house(s, seed)
-		var mix: Dictionary = h.mix
+		var id := Nights.house_id(s, seed)
+		var base: Dictionary = Themes.house(id).mix
+		var mix := {}
 		var total := 0.0
-		for k in mix:
+		for k: String in base:
+			mix[k] = base[k] * Tuning.rows(k, id)
 			total += mix[k]
 		var roll := _ev.randf() * total
 		var pick := "drop"
 		for k in mix:
 			roll -= mix[k]
-			if roll <= 0.0:
+			if roll <= 0.0 and mix[k] > 0.0:
 				pick = k
 				break
 		_row(pick, s, prog)
@@ -354,7 +361,7 @@ func _row(pick: String, s: float, prog: float) -> void:
 	var lanes := [-1, 0, 1]
 	_shuffle(lanes)
 	# How likely the row carries a second danger (night 1: rarely).
-	var busy := clampf(0.12 + 0.13 * prog, 0.0, 0.7)
+	var busy := clampf(clampf(0.12 + 0.13 * prog, 0.0, 0.7) * Tuning.mul("second_dangers"), 0.0, 0.85)
 	match pick:
 		"drop":
 			_drop_line(s, lanes[0], 5)

@@ -44,6 +44,7 @@ var daily_last := "" ## the last day a daily run was finished
 # --- glyphs and offerings ---
 var glyphs := {} ## glyph id → "earned" | "claimed"
 var offering_day := 0 ## which of the seven offerings is next (0..6)
+var offering_shown := "" ## the local day the Offerings page last opened by itself
 var offering_last := "" ## the local day the last offering was taken
 
 const OFFERINGS := [25, 40, 60, 80, 110, 150, 300]
@@ -130,6 +131,7 @@ func _apply(d: Dictionary) -> void:
 	glyphs = gl if gl is Dictionary else {}
 	offering_day = clampi(int(d.get("offering_day", 0)), 0, OFFERINGS.size() - 1)
 	offering_last = str(d.get("offering_last", ""))
+	offering_shown = str(d.get("offering_shown", ""))
 	var ch: Variant = d.get("charms", {})
 	charms = ch if ch is Dictionary else {}
 	var ow: Variant = d.get("owned", ["explorer", "sun"])
@@ -169,7 +171,7 @@ func to_dict() -> Dictionary:
 		"flares": flares, "deepest_dusk": deepest_dusk, "play_seconds": play_seconds,
 		"deaths": deaths,
 		"daily": daily, "daily_streak": daily_streak, "daily_last": daily_last,
-		"glyphs": glyphs, "offering_day": offering_day, "offering_last": offering_last,
+		"glyphs": glyphs, "offering_day": offering_day, "offering_last": offering_last, "offering_shown": offering_shown,
 		"charms": charms, "owned": owned, "garb": garb, "hue": hue, "character": character, "hat": hat,
 		"boosts_bought": boosts_bought, "boosts_used": boosts_used, "entitlements": entitlements,
 		"pass_seen": pass_seen,

@@ -88,12 +88,16 @@ func start(save: SaveData) -> void:
 		await _flush_outbox()
 		await _refresh_links() # e.g. a sign-in method added from another phone
 
+## Asks for the switches again (back in the game after a while).
+func refresh_config() -> void:
+	_load_config()
+
 func _load_config() -> void:
 	var c := await _http(HTTPClient.METHOD_GET, base_url + "/api/v1/config", null, [])
 	if c.code != 200:
 		await get_tree().create_timer(5.0).timeout
 		c = await api(HTTPClient.METHOD_GET, "/config")
-	if c.code == 200 and c.body is Dictionary:
+	if c.code == 200 and c.body is Dictionary and c.body.hash() != config.hash():
 		config = c.body
 		config_loaded.emit(config)
 
