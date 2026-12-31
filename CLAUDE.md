@@ -491,7 +491,7 @@ shelf is hidden on iOS (`GameUI.market_tabs`). iOS store art: `store/appstore/`.
 
 ## Release
 
-- **2.1.0 (build 16 on both), prepared 2026-12-31, not released**: counts every
+- **2.1.0 (build 16 on both), Android sent for Play review 2026-12-31 (100% rollout), iOS still to build**: counts every
   screen, tap, setting, ad and purchase step for the new dashboard; proper Firebase
   Analytics and Crashlytics; an X on every page; the day's Offerings opening by
   themselves; Meet the developer; difficulty from the dashboard; the last English texts
